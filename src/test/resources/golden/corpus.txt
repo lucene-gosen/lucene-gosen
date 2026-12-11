@@ -1,0 +1,81 @@
+# lucene-gosen golden tokenization corpus.
+# Format: <case-id><TAB><text>   (one case per line; blank lines and '#' lines are ignored)
+# Escapes in text: \t \n \r \\ \uXXXX, and ${repeat:N:text} to repeat a fragment N times.
+# Case ids must be unique ([A-Za-z0-9._-]+). Adding/changing a case requires regenerating
+# the expected files (see GoldenTokenizationTest javadoc / golden/README.md).
+
+# --- Representative sentences from existing tests (TestGosenTokenizer / BasicDecompositionTest / SentenceTest / SpaceTest / NumberFilterTest)
+basic.decomposition-1	本来は、貧困層の女性や子供に医療保護を提供するために創設された制度である、アメリカ低所得者医療援助制度が、今日では、その予算の約３分の１を老人に費やしている。
+basic.decomposition-2	麻薬の密売は根こそぎ絶やさなければならない
+basic.decomposition-3	魔女狩大将マシュー・ホプキンス。
+basic.decomposition-4	これは本ではない
+basic.kuyokuyo	くよくよくよくよくよくよくよくよくよくよくよくよくよくよくよくよくよくよくよくよ
+basic.two-sentences	魔女狩大将マシュー・ホプキンス。 魔女狩大将マシュー・ホプキンス。
+basic.latin-alpha	abcde
+basic.latin-umlaut	mündlichen
+basic.halfwidth-mixed	ッﾊﾞサ
+basic.testing-1234	testing 1234
+basic.conjugation	走らなかった。食べさせられたくない。美しかろう。
+basic.keigo	お忙しいところ恐れ入りますが、ご確認いただけますでしょうか。
+
+# --- Unknown words (not in dictionary)
+unknown.slang-verb	わからないことはググればいい
+unknown.proper-noun	鬼滅の刃と呪術廻戦を読んだ
+unknown.latin-in-japanese	LuceneとSolrとElasticsearchで日本語を検索する
+unknown.fullwidth-latin	ｇｏｓｅｎは形態素解析器です
+unknown.kanji-rare	魑魅魍魎が跋扈する
+unknown.hiragana-run	ぽよよんぽよよんしている
+
+# --- Katakana unknown words (compare katakana-compat vs katakana-split expected files)
+katakana.mayflower	メイフラワーアレンジメント
+katakana.flower-arrangement	フラワーアレンジメント
+katakana.cloud-native	クラウドネイティブアーキテクチャ
+katakana.in-sentence	新しいジェネレーティブエーアイのデモンストレーションを見た
+katakana.long-vowel	コーヒーとスーパーマーケット
+katakana.halfwidth	ｶﾀｶﾅﾃﾞｽ
+katakana.single	ヴ
+
+# --- Numbers
+number.kanji	一二三四五六七八九十百千万億兆
+number.kanji-unit-1	億分ほど
+number.kanji-unit-2	兆分ほど
+number.date	2026年12月9日に3.14を計算した
+number.fullwidth	１２３４５円と１，０００円
+number.mixed-kanji	一千二百万円の第3四半期
+number.unit	時速100km/hで25%増えた
+number.phone	+81-90-1234-5678
+number.negative-decimal	-273.15℃
+
+# --- Punctuation and symbols
+punct.quotes	「こんにちは」と彼は言った。
+punct.exclamation	えっ！？本当？
+punct.ellipsis-dash	（注）…以下略――
+punct.ascii	A&B、C/D。(E) [F] {G} <H>
+punct.symbols	♪★→※〒〆々
+punct.emoji	今日は🍣を食べた😊
+punct.only	、。！？
+
+# --- Whitespace
+space.empty	
+space.only-spaces	   
+space.leading	 これはテストだ
+space.leading-tab	 \tこれはテストだ
+space.trailing	これはテストだ \t
+space.inner	これは \tテストだ
+space.mixed	  \t これ は \tテストだ\t\t 
+space.ideographic	\u3000全角\u3000空白\u3000
+space.control-mix	a  bc \t\rd\r\ne
+space.newlines	一行目です。\n二行目です。\r\n三行目です。
+space.trailing-spaces-end	これは本ではない    
+
+# --- Long text
+long.paragraph	形態素解析は、文章を意味を持つ最小の単位である形態素に分割し、それぞれの品詞や活用形、読みなどを判別する処理である。検索エンジンでは、この処理によって得られた単語を索引語として利用することで、日本語のように単語の区切りが明示されない言語でも高い精度で検索できるようになる。一方で、辞書に登録されていない新語や固有名詞、カタカナ語の扱いは難しく、未知語処理の設計が検索品質を大きく左右する。さらに、全角と半角の揺れ、送り仮名の違い、表記の揺れなども考慮しなければならない。
+long.repeat-sentences	${repeat:30:吾輩は猫である。名前はまだ無い。}
+long.buffer-boundary	${repeat:4094:\n}testing 1234
+# 4,099 chars without line breaks: the 4,096-char read buffer (StreamTagger2) ends between
+# "い" and "ま" of the last sentence, and findSafeEnd() returns -1 (no safe break in the buffer).
+long.buffer-boundary-japanese	${repeat:1022:あいう。}東京都に住んでいます。
+# 4,500 chars of 9-char lines ("吾輩は猫である。\n"): the 4,096 boundary falls inside line 456
+# (chars 4,095-4,103), so findSafeEnd() returns 4,095 (just after a newline) and the rest is
+# carried over to the next buffer.
+long.buffer-boundary-newlines	${repeat:500:吾輩は猫である。\n}
