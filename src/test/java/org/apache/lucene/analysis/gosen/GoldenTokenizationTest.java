@@ -123,6 +123,26 @@ public class GoldenTokenizationTest {
     check("naist-chasen", NAIST_CHASEN_DIR, true);
   }
 
+  @Test
+  public void testUnescape() {
+    assertEquals("a\tb\nc\r\\　", unescape("a\\tb\\nc\\r\\\\\\u3000"));
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testUnescapeTrailingBackslash() {
+    unescape("abc\\");
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testUnescapeShortUnicodeEscape() {
+    unescape("abc\\u30");
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testUnescapeNonHexUnicodeEscape() {
+    unescape("\\u30G0");
+  }
+
   // Placeholder: UniDic is not supported yet. When it is, add
   //   check("unidic", UNIDIC_DIR, false);  check("unidic", UNIDIC_DIR, true);
   // and regenerate to create golden/unidic/*.golden.txt.
@@ -145,21 +165,20 @@ public class GoldenTokenizationTest {
         Files.isDirectory(Paths.get(dictionaryDir)));
 
     Map<String, String> corpus = loadCorpus(CORPUS);
-    Analyzer analyzer = newAnalyzer(dictionaryDir, tokenizeUnknownKatakana);
-
     String header = header(dictionaryName, tokenizeUnknownKatakana);
     Map<String, String> actual = new LinkedHashMap<>();
-    for (Map.Entry<String, String> e : corpus.entrySet()) {
-      actual.put(e.getKey(), renderCase(analyzer, e.getKey(), e.getValue()));
-    }
+    try (Analyzer analyzer = newAnalyzer(dictionaryDir, tokenizeUnknownKatakana)) {
+      for (Map.Entry<String, String> e : corpus.entrySet()) {
+        actual.put(e.getKey(), renderCase(analyzer, e.getKey(), e.getValue()));
+      }
 
-    // The same analyzer is reused for a second pass: the output must not depend on
-    // previously analyzed text (guards against state leaking between documents).
-    for (Map.Entry<String, String> e : corpus.entrySet()) {
-      assertEquals("Non-deterministic output on reuse for case " + e.getKey(),
-          actual.get(e.getKey()), renderCase(analyzer, e.getKey(), e.getValue()));
+      // The same analyzer is reused for a second pass: the output must not depend on
+      // previously analyzed text (guards against state leaking between documents).
+      for (Map.Entry<String, String> e : corpus.entrySet()) {
+        assertEquals("Non-deterministic output on reuse for case " + e.getKey(),
+            actual.get(e.getKey()), renderCase(analyzer, e.getKey(), e.getValue()));
+      }
     }
-    analyzer.close();
 
     String actualText = header + String.join("\n", actual.values());
     Path expectedFile = GOLDEN_DIR.resolve(dictionaryName).resolve(goldenFileName(tokenizeUnknownKatakana));
@@ -385,9 +404,12 @@ public class GoldenTokenizationTest {
     StringBuilder sb = new StringBuilder(s.length());
     for (int i = 0; i < s.length(); i++) {
       char c = s.charAt(i);
-      if (c != '\\' || i + 1 >= s.length()) {
+      if (c != '\\') {
         sb.append(c);
         continue;
+      }
+      if (i + 1 >= s.length()) {
+        throw new IllegalArgumentException("Trailing backslash (escape it as \\\\) in: " + s);
       }
       char next = s.charAt(++i);
       switch (next) {
@@ -395,10 +417,16 @@ public class GoldenTokenizationTest {
         case 'n': sb.append('\n'); break;
         case 'r': sb.append('\r'); break;
         case '\\': sb.append('\\'); break;
-        case 'u':
-          sb.append((char) Integer.parseInt(s.substring(i + 1, i + 5), 16));
+        case 'u': {
+          String hex = s.substring(i + 1, Math.min(i + 5, s.length()));
+          if (hex.length() < 4 || !hex.matches("[0-9A-Fa-f]{4}")) {
+            throw new IllegalArgumentException(
+                "Invalid \\u escape (expected 4 hex digits) '\\u" + hex + "' in: " + s);
+          }
+          sb.append((char) Integer.parseInt(hex, 16));
           i += 4;
           break;
+        }
         default:
           throw new IllegalArgumentException("Unknown escape \\" + next + " in: " + s);
       }

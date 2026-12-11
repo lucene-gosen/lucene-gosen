@@ -72,4 +72,10 @@ space.trailing-spaces-end	これは本ではない
 long.paragraph	形態素解析は、文章を意味を持つ最小の単位である形態素に分割し、それぞれの品詞や活用形、読みなどを判別する処理である。検索エンジンでは、この処理によって得られた単語を索引語として利用することで、日本語のように単語の区切りが明示されない言語でも高い精度で検索できるようになる。一方で、辞書に登録されていない新語や固有名詞、カタカナ語の扱いは難しく、未知語処理の設計が検索品質を大きく左右する。さらに、全角と半角の揺れ、送り仮名の違い、表記の揺れなども考慮しなければならない。
 long.repeat-sentences	${repeat:30:吾輩は猫である。名前はまだ無い。}
 long.buffer-boundary	${repeat:4094:\n}testing 1234
-long.buffer-boundary-japanese	${repeat:1020:あいう。}東京都に住んでいます。
+# 4,099 chars without line breaks: the 4,096-char read buffer (StreamTagger2) ends between
+# "い" and "ま" of the last sentence, and findSafeEnd() returns -1 (no safe break in the buffer).
+long.buffer-boundary-japanese	${repeat:1022:あいう。}東京都に住んでいます。
+# 4,500 chars of 9-char lines ("吾輩は猫である。\n"): the 4,096 boundary falls inside line 456
+# (chars 4,095-4,103), so findSafeEnd() returns 4,095 (just after a newline) and the rest is
+# carried over to the next buffer.
+long.buffer-boundary-newlines	${repeat:500:吾輩は猫である。\n}
