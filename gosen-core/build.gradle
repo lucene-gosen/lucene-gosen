@@ -1,0 +1,5 @@
+apply plugin: 'java-test-fixtures'
+
+dependencies {
+  testFixturesImplementation "junit:junit:${junitVersion}"
+}

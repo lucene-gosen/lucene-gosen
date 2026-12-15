@@ -21,16 +21,6 @@ tasks.withType(JavaCompile).configureEach {
   options.encoding = 'UTF-8'
 }
 
-dependencies {
-  implementation "org.apache.lucene:lucene-core:${luceneVersion}"
-  implementation "org.apache.lucene:lucene-analysis-common:${luceneVersion}"
-  implementation "org.apache.lucene:lucene-codecs:${luceneVersion}"
-  implementation "com.ibm.icu:icu4j:${icu4jVersion}"
-
-  testImplementation "junit:junit:${junitVersion}"
-  testImplementation "org.apache.lucene:lucene-test-framework:${luceneVersion}"
-  testImplementation "com.carrotsearch.randomizedtesting:randomizedtesting-runner:${randomizedrunnerVersion}"
-}
 
 javadoc {
   options.locale = 'en_US'
@@ -44,8 +34,8 @@ jacocoTestReport {
   afterEvaluate {
     classDirectories.setFrom(files(classDirectories.files.collect {
       fileTree(dir: it, exclude: [
-        'net/java/sen/compiler/**',
-        'net/java/sen/tools/**',
+        'com/github/lucene_gosen/core/compiler/**',
+        'com/github/lucene_gosen/core/tools/**',
       ])
     }))
   }
@@ -55,8 +45,8 @@ jacocoTestCoverageVerification {
   afterEvaluate {
     classDirectories.setFrom(files(classDirectories.files.collect {
       fileTree(dir: it, exclude: [
-        'net/java/sen/compiler/**',
-        'net/java/sen/tools/**',
+        'com/github/lucene_gosen/core/compiler/**',
+        'com/github/lucene_gosen/core/tools/**',
       ])
     }))
   }
@@ -68,6 +58,48 @@ jacocoTestCoverageVerification {
     }
   }
 }
+subprojects {
+  if (name != 'dictionary') {
+    apply plugin: 'java-library'
+    apply plugin: 'jacoco'
+    group = rootProject.group
+    version = luceneVersion
+    repositories {
+      mavenLocal()
+      mavenCentral()
+    }
+    java {
+      toolchain { languageVersion = JavaLanguageVersion.of(21) }
+      withSourcesJar()
+      withJavadocJar()
+    }
+    tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+    javadoc { options.locale = 'en_US' }
+    dependencies { testImplementation "junit:junit:${junitVersion}" }
+    test {
+      workingDir rootProject.projectDir
+      dependsOn ':dictionary:compileNaistChasen', ':dictionary:compileIpadic'
+    }
+    jacocoTestReport {
+      reports {
+        xml.required = true
+        html.required = true
+      }
+    }
+    [jacocoTestReport, jacocoTestCoverageVerification].each { report ->
+      afterEvaluate {
+        report.classDirectories.setFrom(files(report.classDirectories.files.collect {
+          fileTree(dir: it, exclude: ['com/github/lucene_gosen/core/compiler/**',
+                                    'com/github/lucene_gosen/core/tools/**'])
+        }))
+      }
+    }
+    jacocoTestCoverageVerification {
+      violationRules { rule { limit { minimum = 0.90 } } }
+    }
+  }
+}
+
 defaultTasks 'clean', 'dist'
 
 // Re-build dictionary with user custom dictionaries, without copy
@@ -91,9 +123,9 @@ tasks.rebuildIpadicDic.dependsOn(compileJava, ":dictionary:cleanCompiledIpadic",
 // Create Jar library without dictionary
 task jarWithNaistChasen(type: Jar) {
   archiveClassifier = naistDictype
-  from files(sourceSets.main.output,
+  from files(project(':gosen-core').sourceSets.main.output, project(':gosen-lucene').sourceSets.main.output,
           fileTree("dictionary" + File.separator
-            + naistDictype + File.separator + compiledDicDir).include('**/*.sen')
+            + naistDictype + File.separator + compiledDicDir).include('com/github/lucene_gosen/core/*.sen')
   )
 }
 
@@ -101,9 +133,9 @@ tasks.jarWithNaistChasen.dependsOn(compileJava, ":dictionary:compileNaistChasen"
 
 task jarWithIpadic(type: Jar) {
   archiveClassifier = ipadicDictype
-  from files(sourceSets.main.output,
+  from files(project(':gosen-core').sourceSets.main.output, project(':gosen-lucene').sourceSets.main.output,
           fileTree("dictionary" + File.separator
-                  + ipadicDictype + File.separator + compiledDicDir).include('**/*.sen')
+                  + ipadicDictype + File.separator + compiledDicDir).include('com/github/lucene_gosen/core/*.sen')
   )
 }
 
@@ -116,15 +148,28 @@ task javadocJar(type: Jar) {
 
 task sourcesJar(type: Jar) {
   archiveClassifier = 'sources'
-  from sourceSets.main.allSource
+  from project(':gosen-core').sourceSets.main.allSource
+  from project(':gosen-lucene').sourceSets.main.allSource
 }
 
 // Make packages for distribution
-task dist(dependsOn: [jar, jarWithIpadic, jarWithNaistChasen, test]) {
+task dist(dependsOn: [jar, jarWithIpadic, jarWithNaistChasen, test, ':gosen-core:jar', ':gosen-lucene:jar']) {
 }
 
 tasks.test.dependsOn(compileJava, ":dictionary:compileNaistChasen", ":dictionary:compileIpadic")
 
 if (gradle.startParameter.taskNames.contains('uploadArchives')) {
   apply from: 'uploadArchives.gradle'
+}
+
+// Root tasks preserve the existing distribution entry points.
+jar {
+  from project(':gosen-core').sourceSets.main.output
+  from project(':gosen-lucene').sourceSets.main.output
+}
+test.dependsOn(':gosen-core:test', ':gosen-lucene:test')
+javadoc {
+  source = files(project(':gosen-core').sourceSets.main.allJava,
+                 project(':gosen-lucene').sourceSets.main.allJava)
+  classpath = project(':gosen-lucene').sourceSets.main.compileClasspath
 }

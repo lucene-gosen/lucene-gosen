@@ -75,3 +75,23 @@ Please note that you should modify the following line in `gradle.properties` if 
 ```
 luceneVersion = 10.4.0
 ```
+
+## M1 module layout (source builds)
+
+* `gosen-core`: JDK 21 only at runtime; packages `com.github.lucene_gosen.core.*`.
+* `gosen-lucene`: core, Lucene 10.4.0 and icu4j; packages
+  `com.github.lucene_gosen.lucene.*`, including all analysis factories.
+
+Build the separate libraries with `./gradlew :gosen-core:jar :gosen-lucene:jar`.
+The jars are under each module's `build/libs/`. Use both jars with the Lucene
+adapter. The root `jar`, dictionary jar and `dist` tasks retain combined library
+outputs under `build/libs/`. The Maven Central coordinates above describe the
+previously published release.
+
+Java imports and Solr factory class references must use the new packages.
+For example, use `com.github.lucene_gosen.lucene.GosenTokenizerFactory` in a
+Solr schema. Analysis SPI registration is not included in this step.
+Compiled dictionary resources now live under `com/github/lucene_gosen/core/`;
+update explicit dictionary directory paths accordingly. The `.sen` format is unchanged.
+
+Run all tests, including golden snapshots, with `./gradlew test`.
