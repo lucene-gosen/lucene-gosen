@@ -25,11 +25,6 @@ package com.github.lucene_gosen.core.dictionary;
  *  <p><b>Thread Safety</b>: Objects of this class are <b>NOT</b> thread safe and
  * should not be accessed simultaneously by multiple threads.
  * 
- *  <p><b>CAUTION</b>: {@link Morpheme}s are implemented as lazy proxies onto a
- *  {@link Dictionary}, and care should be taken not to access the same
- *  {@link Dictionary} from multiple threads. Once any member of a
- *  {@link Morpheme} has been read, its link to the {@link Dictionary} is broken
- *  and this restriction is relaxed
  */
 public class Token {
   
