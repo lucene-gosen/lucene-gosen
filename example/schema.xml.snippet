@@ -18,16 +18,16 @@
     <fieldType name="text_ja_gosen" class="solr.TextField" positionIncrementGap="100" autoGeneratePhraseQueries="false">
       <analyzer>
         <!-- map characters before the tokenizer:
-             Optionally, instead of the GosenWidthFactory, you can choose to do the width
+             Optionally, instead of the GosenWidthFilterFactory, you can choose to do the width
              mappings before the text is sent to the tokenizer.
         <charFilter class="solr.MappingCharFilterFactory" mapping="lang/mapping-japanese.txt"/>
         -->
-        <!-- ICU4J based character normalizer GosenCharacterNormalizeFilter:
-             Instead of using MappingCharFilter or GosenWidthFactory, this CharFilter normalizes characters
+        <!-- ICU4J based character normalizer GosenNormalizerCharFilter:
+             Instead of using MappingCharFilter or GosenWidthFilterFactory, this CharFilter normalizes characters
              based on given normalization form which is based on UNICODE standard.
              "NFD", "NFC", "NFKD" and "NFKC" can be specified as a value for 'name' attribute, and
              'mode' attribute can accept either "compose" or "decompose".
-        <charFilter class="com.github.lucene_gosen.lucene.GosenCharacterNormalizeFilterFactory" name="nfkc" mode="compose"/>
+        <charFilter class="com.github.lucene_gosen.lucene.GosenNormalizerCharFilterFactory" name="nfkc" mode="compose"/>
         -->
 
         <!-- morphological tokenizer: sets the SURFACE form as the token, but also sets these attributes:

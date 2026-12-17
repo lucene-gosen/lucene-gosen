@@ -27,10 +27,9 @@ import java.util.Map;
 import static com.github.lucene_gosen.lucene.GosenNormalizerCharFilter.DEFAULT_NORM_FORM;
 
 /**
- * GosenNormalizerCharFilterFactory
- *
  * Factory for {@link GosenNormalizerCharFilter}.
  *
+ * <pre>
  * &lt;fieldType name="text_norm" class="solr.TextField" positionIncrementGap="100"&gt;
  *   &lt;analyzer&gt;
  *     &lt;charFilter class="com.github.lucene_gosen.lucene.GosenNormalizerCharFilterFactory"
@@ -44,9 +43,6 @@ import static com.github.lucene_gosen.lucene.GosenNormalizerCharFilter.DEFAULT_N
  * name is specified normalize algorithm: you can specify nfc, nfkc, nfkd.
  * mode is specified either compose or decompose, which specify how to treat the tokens.
  *
- */
-/**
- * Factory class for ICUCharFilter
  */
 public class GosenNormalizerCharFilterFactory extends CharFilterFactory {
 

@@ -93,12 +93,58 @@ public class TestCharArrayIterator {
   public void testSetIndex() {
     CharArrayIterator ci = new CharArrayIterator();
     ci.setText("test".toCharArray(), 0, "test".length());
-    try {
-      ci.setIndex(5);
-      fail();
-    } catch (Exception e) {
-      assertTrue(e instanceof IllegalArgumentException);
-    }
+    assertThrows(IllegalArgumentException.class, () -> ci.setIndex(-1));
+    assertThrows(IllegalArgumentException.class, () -> ci.setIndex(5));
+    assertEquals('t', ci.setIndex(0));
+    assertEquals(CharacterIterator.DONE, ci.setIndex(4));
+    assertEquals(4, ci.getIndex());
+  }
+
+  @Test
+  public void testNonZeroStart() {
+    char[] text = "_test_".toCharArray();
+    CharArrayIterator ci = new CharArrayIterator();
+    ci.setText(text, 1, 4);
+    assertSame(text, ci.getText());
+    assertEquals(1, ci.getStart());
+    assertEquals(4, ci.getLength());
+    assertEquals(0, ci.getBeginIndex());
+    assertEquals(4, ci.getEndIndex());
+    assertEquals('t', ci.first());
+    assertEquals('e', ci.setIndex(1));
+    assertEquals('t', ci.last());
+    assertEquals(CharacterIterator.DONE, ci.next());
+    assertEquals(CharacterIterator.DONE, ci.next());
+    assertEquals('t', ci.previous());
+    assertEquals('t', ci.first());
+    assertEquals(CharacterIterator.DONE, ci.previous());
+    assertEquals(0, ci.getIndex());
+    assertThrows(IllegalArgumentException.class, () -> ci.setIndex(-1));
+    assertThrows(IllegalArgumentException.class, () -> ci.setIndex(5));
+  }
+
+  @Test
+  public void testEmptySliceAtEnd() {
+    CharArrayIterator ci = new CharArrayIterator();
+    ci.setText("test".toCharArray(), 4, 0);
+    assertEquals(0, ci.getIndex());
+    assertEquals(0, ci.getEndIndex());
+    assertEquals(CharacterIterator.DONE, ci.current());
+    assertEquals(CharacterIterator.DONE, ci.first());
+    assertEquals(CharacterIterator.DONE, ci.last());
+    assertEquals(CharacterIterator.DONE, ci.next());
+    assertEquals(CharacterIterator.DONE, ci.previous());
+    assertEquals(CharacterIterator.DONE, ci.setIndex(0));
+    assertThrows(IllegalArgumentException.class, () -> ci.setIndex(-1));
+    assertThrows(IllegalArgumentException.class, () -> ci.setIndex(1));
+  }
+
+  @Test
+  public void testSurrogateWorkaroundBoundaries() {
+    assertEquals('\uD7FF', CharArrayIterator.jvmBugWorkaround('\uD7FF'));
+    assertEquals(',', CharArrayIterator.jvmBugWorkaround('\uD800'));
+    assertEquals(',', CharArrayIterator.jvmBugWorkaround('\uDFFF'));
+    assertEquals('\uE000', CharArrayIterator.jvmBugWorkaround('\uE000'));
   }
 
   @Test
@@ -110,6 +156,9 @@ public class TestCharArrayIterator {
     CharArrayIterator ci2 = (CharArrayIterator) ci.clone();
     assertEquals(ci.getIndex(), ci2.getIndex());
     assertEquals(ci.next(), ci2.next());
+    ci2.first();
+    assertEquals(2, ci.getIndex());
+    assertEquals(0, ci2.getIndex());
     assertEquals(ci.last(), ci2.last());
   }
 }

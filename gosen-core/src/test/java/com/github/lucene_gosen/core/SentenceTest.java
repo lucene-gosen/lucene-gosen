@@ -109,15 +109,7 @@ public class SentenceTest {
       }
       assertFalse ("More characters than expected at span " + i, iterator.hasNext());
       
-      boolean caught = false;
-      try {
-        iterator.next();
-      } catch (NoSuchElementException e) {
-        caught = true;
-      } catch (Exception e) {
-        fail ("next() beyond end of sentence threw unexpected exception " + e);
-      }
-      assertTrue ("next() beyond end of sentence failed to throw exception", caught);
+      assertThrows(NoSuchElementException.class, iterator::next);
       
     }
     assertFalse ("Unexpected span at end", iterator.hasNextOrigin());
@@ -144,15 +136,7 @@ public class SentenceTest {
       }
       assertFalse ("More characters than expected at span " + i, iterator.hasNext());
       
-      boolean caught = false;
-      try {
-        iterator.next();
-      } catch (NoSuchElementException e) {
-        caught = true;
-      } catch (Exception e) {
-        fail ("next() beyond end of sentence threw unexpected exception " + e);
-      }
-      assertTrue ("next() beyond end of sentence failed to throw exception", caught);
+      assertThrows(NoSuchElementException.class, iterator::next);
       
       assertFalse ("Unexpected span at end", iterator.hasNextOrigin());
     }
@@ -571,61 +555,67 @@ public class SentenceTest {
   /**
    * Test reading constraint before start of sentence
    */
-  @Test(expected=IllegalArgumentException.class)
+  @Test
   public void testInvalidReadingConstraint1() {
     String testString = "abcde";
     Sentence sentence = new Sentence (testString.toCharArray());
-    sentence.setReadingConstraint (new Reading (4, -1, "q"));
+    assertThrows(IllegalArgumentException.class,
+        () -> sentence.setReadingConstraint (new Reading (4, -1, "q")));
   }
   
   /**
    * Test reading constraint after end of sentence
    */
-  @Test(expected=IllegalArgumentException.class)
+  @Test
   public void testInvalidReadingConstraint2() {
     String testString = "abcde";
     Sentence sentence = new Sentence (testString.toCharArray());
-    sentence.setReadingConstraint (new Reading (4, 5, "q"));
+    assertThrows(IllegalArgumentException.class,
+        () -> sentence.setReadingConstraint (new Reading (4, 5, "q")));
   }
   
   /**
    * Test zero length reading constraint
    */
-  @Test(expected=IllegalArgumentException.class)
+  @Test
   public void testInvalidReadingConstraint3() {
     String testString = "abcde";
     Sentence sentence = new Sentence (testString.toCharArray());
-    sentence.setReadingConstraint (new Reading (1, 0, "q"));
+    assertThrows(IllegalArgumentException.class,
+        () -> sentence.setReadingConstraint (new Reading (1, 0, "q")));
   }
   
   /**
    * Test negative length reading constraint
    */
-  @Test(expected=IllegalArgumentException.class)
+  @Test
   public void testInvalidReadingConstraint4() {
     String testString = "abcde";
     Sentence sentence = new Sentence (testString.toCharArray());
-    sentence.setReadingConstraint (new Reading (1, -1, "q"));
+    assertThrows(IllegalArgumentException.class,
+        () -> sentence.setReadingConstraint (new Reading (1, -1, "q")));
   }
   
   /**
    * Test reading constraint with length beyond end
    */
-  @Test(expected=IllegalArgumentException.class)
+  @Test
   public void testInvalidReadingConstraint5() {
     String testString = "abcde";
     Sentence sentence = new Sentence (testString.toCharArray());
-    sentence.setReadingConstraint (new Reading (4, 2, "q"));
+    assertThrows(IllegalArgumentException.class,
+        () -> sentence.setReadingConstraint (new Reading (4, 2, "q")));
   }
   
   /**
    * Test reading constraint with null reading
    */
-  @Test(expected=IllegalArgumentException.class)
+  @Test
   public void testInvalidReadingConstraint6() {
     String testString = "abcde";
     Sentence sentence = new Sentence (testString.toCharArray());
-    sentence.setReadingConstraint (new Reading (1, 1, null));
+    assertThrows(IllegalArgumentException.class,
+        () -> sentence.setReadingConstraint (new Reading (1, 1, null)));
   }
   
   /**
