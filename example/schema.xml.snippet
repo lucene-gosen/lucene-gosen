@@ -18,16 +18,16 @@
     <fieldType name="text_ja_gosen" class="solr.TextField" positionIncrementGap="100" autoGeneratePhraseQueries="false">
       <analyzer>
         <!-- map characters before the tokenizer:
-             Optionally, instead of the GosenWidthFactory, you can choose to do the width
+             Optionally, instead of the GosenWidthFilterFactory, you can choose to do the width
              mappings before the text is sent to the tokenizer.
         <charFilter class="solr.MappingCharFilterFactory" mapping="lang/mapping-japanese.txt"/>
         -->
-        <!-- ICU4J based character normalizer GosenCharacterNormalizeFilter:
-             Instead of using MappingCharFilter or GosenWidthFactory, this CharFilter normalizes characters
+        <!-- ICU4J based character normalizer GosenNormalizerCharFilter:
+             Instead of using MappingCharFilter or GosenWidthFilterFactory, this CharFilter normalizes characters
              based on given normalization form which is based on UNICODE standard.
              "NFD", "NFC", "NFKD" and "NFKC" can be specified as a value for 'name' attribute, and
              'mode' attribute can accept either "compose" or "decompose".
-        <charFilter class="solr.GosenCharacterNormalizeFilterFactory" name="nfkc" mode="compose"/>
+        <charFilter class="com.github.lucene_gosen.lucene.GosenNormalizerCharFilterFactory" name="nfkc" mode="compose"/>
         -->
 
         <!-- morphological tokenizer: sets the SURFACE form as the token, but also sets these attributes:
@@ -38,7 +38,7 @@
              dictionaryDir : specified a dictionary directory. you can use multiple dictionary for each tokenizer.
              tokenizeUnknownKatakana : if set to true, not concatenate consecutive Unknown Katakana tokens.
         -->
-        <tokenizer class="solr.GosenTokenizerFactory" compositePOS="compositePOS.txt" dictionaryDir="dictionary/naist-chasen"/>
+        <tokenizer class="com.github.lucene_gosen.lucene.GosenTokenizerFactory" compositePOS="compositePOS.txt" dictionaryDir="dictionary/naist-chasen"/>
 
         <!-- normalizes CJK width differences:
              1. Folds fullwidth ASCII variants into the equivalent basic latin
@@ -47,16 +47,16 @@
              Note: alternatively you can use a MappingCharFilter before the tokenizer for this, but please note
              that mapping characters can change how Sen tokenizes text.
         -->
-        <filter class="solr.GosenWidthFilterFactory"/>
+        <filter class="com.github.lucene_gosen.lucene.GosenWidthFilterFactory"/>
 
         <!-- the punctuation filter removes all-punctuation tokens base on Unicode properties.
              punctuation tokens are tagged as "unknown", and its better to do this than to remove
              tokens with an unknown pos (as they might be valuable!). -->
-        <filter class="solr.GosenPunctuationFilterFactory"/>
+        <filter class="com.github.lucene_gosen.lucene.GosenPunctuationFilterFactory"/>
 
         <!-- this is a part-of-speech based stopfilter, it removes any tokens that have a certain
              of speech. -->
-        <filter class="solr.GosenPartOfSpeechStopFilterFactory" tags="lang/stoptags_ja.txt"/>
+        <filter class="com.github.lucene_gosen.lucene.GosenPartOfSpeechStopFilterFactory" tags="lang/stoptags_ja.txt"/>
 
         <!-- a standard stopfilter, to specify specific stopwords. -->
         <filter class="solr.StopFilterFactory" ignoreCase="true" words="lang/stopwords_ja.txt"/>
@@ -67,7 +67,7 @@
              we upgrade IPAdic they might add some new tags (the tags are fairly specific), and suddenly
              things that you were indexing before are no longer being indexed. Its recommended to
              use the part-of-speech based stopfilter above if at all possible, for safety.
-        <filter class="solr.GosenPartOfSpeechKeepFilterFactory" tags="lang/keeptags_ja.txt"/>
+        <filter class="com.github.lucene_gosen.lucene.GosenPartOfSpeechKeepFilterFactory" tags="lang/keeptags_ja.txt"/>
         -->
 
         <!-- before any stemming/lemmatization, you can protect words from being modified by specifying
@@ -80,10 +80,10 @@
         -->
 
         <!-- the basic form filter converts inflected verbs and adjectives to their dictionary citation form. -->
-        <filter class="solr.GosenBasicFormFilterFactory"/>
+        <filter class="com.github.lucene_gosen.lucene.GosenBasicFormFilterFactory"/>
 
         <!-- this filter heuristically normalizes katakana forms with a final prolonged sound mark -->
-        <filter class="solr.GosenKatakanaStemFilterFactory"/>
+        <filter class="com.github.lucene_gosen.lucene.GosenKatakanaStemFilterFactory"/>
 
         <!-- you might want to lowercase for any english text content you have -->
         <filter class="solr.LowerCaseFilterFactory"/>

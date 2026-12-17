@@ -1,0 +1,11 @@
+dependencies {
+  api project(':gosen-core')
+  api "org.apache.lucene:lucene-core:${luceneVersion}"
+  api "org.apache.lucene:lucene-analysis-common:${luceneVersion}"
+  implementation "org.apache.lucene:lucene-codecs:${luceneVersion}"
+  implementation "com.ibm.icu:icu4j:${icu4jVersion}"
+
+  testImplementation testFixtures(project(':gosen-core'))
+  testImplementation "org.apache.lucene:lucene-test-framework:${luceneVersion}"
+  testImplementation "com.carrotsearch.randomizedtesting:randomizedtesting-runner:${randomizedrunnerVersion}"
+}

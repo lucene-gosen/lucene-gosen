@@ -28,6 +28,10 @@ Please refer to `example/` for an example japanese configuration with comments e
 
 ### Using Maven
 
+The following 10.4.0 snippet describes the pre-M1 release layout, not the
+separate M1 modules. It is not evidence that 10.4.0 has been published to Maven
+Central; build from source if the artifact is unavailable.
+
 Add dependency to pom.xml.
 
 ```
@@ -75,3 +79,36 @@ Please note that you should modify the following line in `gradle.properties` if 
 ```
 luceneVersion = 10.4.0
 ```
+
+## M1 module layout (source builds)
+
+* `gosen-core`: JDK 21 only at runtime; packages `com.github.lucene_gosen.core.*`.
+* `gosen-lucene`: core, Lucene 10.4.0 and icu4j; packages
+  `com.github.lucene_gosen.lucene.*`, including all analysis factories.
+
+Build the separate libraries with `./gradlew :gosen-core:jar :gosen-lucene:jar`.
+The jars are under each module's `build/libs/`. Use both jars with the Lucene
+adapter. These separate jars do not bundle a dictionary or runtime dependencies.
+Also provide compiled dictionary resources (IPADIC or NAIST Chasen) under
+`com/github/lucene_gosen/core/` on the classpath, or configure an explicit
+`dictionaryDir` pointing to the directory containing the `.sen` files. Add
+icu4j 77.1 and the Lucene dependencies declared in `gosen-lucene/build.gradle`
+to the runtime classpath when installing jars manually.
+
+The root `jar`, dictionary jar and `dist` tasks retain combined library
+outputs under `build/libs/`. The Maven Central coordinates above describe the
+previously published release.
+
+Java imports and Solr factory class references must use the new packages.
+For example, use `com.github.lucene_gosen.lucene.GosenTokenizerFactory` in a
+Solr schema. Analysis SPI registration is not included in this step.
+Compiled dictionary resources now live under `com/github/lucene_gosen/core/`;
+update explicit dictionary directory paths accordingly. The `.sen` format is unchanged.
+
+`StreamTagger` retains its legacy 256-character reader behavior and stream
+filters. `StreamTagger2`, used by the Lucene tokenizer, uses Unicode sentence
+boundaries with a 4096-character buffer and exposes `next`, `reset`, and `end`.
+They are distinct APIs, not drop-in replacements. A full migration guide is
+planned for M5.
+
+Run all tests, including golden snapshots, with `./gradlew test`.

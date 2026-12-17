@@ -1,3 +1,5 @@
 rootProject.name = 'lucene-gosen'
 
 include 'dictionary'
+
+include 'gosen-core', 'gosen-lucene'

@@ -112,9 +112,10 @@ task cleanCompiledIpadic() {
 def getCompiledDicDir(dictype) {
     return dictype + File.separator +
             compiledDicDir + File.separator +
-            "net" + File.separator +
-            "java" + File.separator +
-            "sen"
+            "com" + File.separator +
+            "github" + File.separator +
+            "lucene_gosen" + File.separator +
+            "core"
 }
 
 def createDicdir(dictype, dicdir) {
@@ -131,8 +132,8 @@ def preprocessDic(dictype, props) {
         println "Already preprocessed. skip preprocessing"
     } else {
         execHelper.execOperations.javaexec {
-            mainClass = 'net.java.sen.tools.DictionaryPreprocessor'
-            classpath rootProject.sourceSets.main.runtimeClasspath
+            mainClass = 'com.github.lucene_gosen.core.tools.DictionaryPreprocessor'
+            classpath project(':gosen-core').sourceSets.main.runtimeClasspath
             workingDir project.file(dictype)
             args "EUC-JP", dicDir, getCompiledDicDir(".")
         }
@@ -167,8 +168,8 @@ def compileDic(dictype, props) {
         println "Already compiled. skip compile"
     } else {
         execHelper.execOperations.javaexec {
-            mainClass = 'net.java.sen.tools.DictionaryCompiler'
-            classpath rootProject.sourceSets.main.runtimeClasspath
+            mainClass = 'com.github.lucene_gosen.core.tools.DictionaryCompiler'
+            classpath project(':gosen-core').sourceSets.main.runtimeClasspath
             workingDir project.file(getCompiledDicDir(dictype))
             if (hasProperty("customDics")) {
                 args getProperty("customDics")
@@ -193,3 +194,7 @@ task compileIpadic(dependsOn: preprocessIpadic) {
 
 
 
+
+// The dictionary tools now belong to the dependency-free core.
+preprocessNaistChasen.dependsOn(':gosen-core:classes')
+preprocessIpadic.dependsOn(':gosen-core:classes')
