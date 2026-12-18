@@ -7,6 +7,7 @@ import com.github.lucene_gosen.core.trie.TrieBuilder;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
 import java.nio.file.Files;
@@ -80,6 +81,149 @@ public class ImmutableDictionaryTest {
       }
       for (var future : executor.invokeAll(tasks)) future.get();
     }
+  }
+
+  @Test
+  public void emptyMorphemeToStringAndNullListContract() {
+    assertEquals("*,*,*,*,null,null,null,null,null", new Morpheme().toString());
+    assertThrows(NullPointerException.class, () ->
+        new Morpheme(null, null, null, null, (List<String>) null, List.of(), null));
+    assertThrows(NullPointerException.class, () ->
+        new Morpheme(null, null, null, null, List.of(), java.util.Arrays.asList((String) null), null));
+  }
+
+  @Test
+  public void decodesLongStringsAndMultipleNonKatakanaReadings() throws Exception {
+    String basic = "基".repeat(513);
+    List<String> readings = List.of("よ".repeat(600), "別読み");
+    List<String> pronunciations = List.of("は".repeat(700), "別発音");
+    Dictionary dictionary = fixture(ByteOrder.BIG_ENDIAN, 0, 1, 1,
+        basic, readings, pronunciations, false);
+    Morpheme decoded = dictionary.readMorpheme(search(dictionary, "a")[0].partOfSpeechIndex);
+    assertEquals(basic, decoded.getBasicForm());
+    assertEquals(readings, decoded.getReadings());
+    assertEquals(pronunciations, decoded.getPronunciations());
+  }
+
+  @Test
+  public void decodesLongCompactKatakanaAndDifferentPronunciation() throws Exception {
+    Dictionary dictionary = fixture(ByteOrder.BIG_ENDIAN, 0, 1, 1, "",
+        List.of("ア".repeat(513)), List.of("イ".repeat(600)), true);
+    assertEquals(List.of("ア".repeat(513)), dictionary.readMorpheme(0).getReadings());
+    assertEquals(List.of("イ".repeat(600)), dictionary.readMorpheme(0).getPronunciations());
+  }
+
+  @Test
+  public void decodesZeroReadings() throws Exception {
+    Morpheme decoded = fixture(ByteOrder.BIG_ENDIAN, 0, 1, 1, "",
+        List.of(), List.of(), true).readMorpheme(0);
+    assertEquals("*", decoded.getBasicForm());
+    assertTrue(decoded.getReadings().isEmpty());
+    assertTrue(decoded.getPronunciations().isEmpty());
+  }
+
+  @Test
+  public void sizesResultsForHomonymsAndMoreThan255Matches() throws Exception {
+    Dictionary dictionary = fixture(ByteOrder.BIG_ENDIAN, 0, 255, 2, "",
+        List.of(), List.of(), true);
+    CToken[] one = search(dictionary, "a");
+    assertEquals(256, one.length);
+    assertTrue(one[255].terminator);
+    CToken[] exactBoundary = search(fixture(ByteOrder.BIG_ENDIAN, 0, 255, 1, "",
+        List.of(), List.of(), true), "ab");
+    assertEquals(257, exactBoundary.length);
+    assertFalse(exactBoundary[255].terminator);
+    assertTrue(exactBoundary[256].terminator);
+    CToken[] both = search(dictionary, "ab");
+    assertEquals(258, both.length);
+    for (int i = 0; i < 257; i++) {
+      assertFalse(both[i].terminator);
+      assertEquals(i + 10, both[i].cost);
+    }
+    assertTrue(both[257].terminator);
+    assertEquals(1, search(dictionary, "z").length);
+  }
+
+  @Test
+  public void preservesLittleEndianAndNonzeroBufferPositions() throws Exception {
+    for (ByteOrder order : List.of(ByteOrder.BIG_ENDIAN, ByteOrder.LITTLE_ENDIAN)) {
+      Dictionary dictionary = fixture(order, 7, 2, 1, "基本",
+          List.of("よみ", "べつ"), List.of("はつおん", "べつ"), false);
+      assertEquals(10, dictionary.getBOSToken().cost);
+      assertEquals(11, dictionary.getEOSToken().cost);
+      assertEquals(12, dictionary.getUnknownToken().cost);
+      CToken[] tokens = search(dictionary, "ab");
+      assertEquals(4, tokens.length);
+      assertEquals(12, tokens[2].cost);
+      Morpheme decoded = dictionary.readMorpheme(tokens[2].partOfSpeechIndex);
+      assertEquals("基本", decoded.getBasicForm());
+      assertEquals(List.of("よみ", "べつ"), decoded.getReadings());
+      assertEquals(List.of("はつおん", "べつ"), decoded.getPronunciations());
+      assertEquals(23, dictionary.getCost(new Node(), new Node(), new Node()));
+    }
+  }
+
+  private static Dictionary fixture(ByteOrder order, int padding, int firstCount,
+      int secondCount, String basic, List<String> readings, List<String> pronunciations,
+      boolean compact) throws Exception {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    DataOutputStream out = new DataOutputStream(bytes);
+    for (int i = 0; i < 3; i++) DictionaryUtil.writeVInt(out, 0);
+    DictionaryUtil.writeVInt(out, basic.length());
+    writeChars(out, basic, order);
+    DictionaryUtil.writeVInt(out, (readings.size() << 1) | (compact ? 0 : 1));
+    for (int i = 0; i < readings.size(); i++) {
+      String reading = readings.get(i);
+      String pronunciation = pronunciations.get(i);
+      boolean different = !reading.equals(pronunciation);
+      DictionaryUtil.writeVInt(out, (reading.length() << 1) | (different ? 1 : 0));
+      if (compact) DictionaryUtil.writeKatakana(out, reading);
+      else writeChars(out, reading, order);
+      if (different) {
+        DictionaryUtil.writeVInt(out, pronunciation.length());
+        if (compact) DictionaryUtil.writeKatakana(out, pronunciation);
+        else writeChars(out, pronunciation, order);
+      }
+    }
+    ByteBuffer pos = ByteBuffer.allocate(padding + 2 * bytes.size()).order(order);
+    pos.position(padding);
+    pos.put(bytes.toByteArray()).put(bytes.toByteArray()).position(padding);
+    ByteBuffer tokens = ByteBuffer.allocate(padding + (3 + firstCount + secondCount) * 14).order(order);
+    tokens.position(padding);
+    for (int i = 0; i < 3 + firstCount + secondCount; i++) {
+      tokens.putShort((short) 0).putShort((short) 0).putShort((short) 0)
+          .putShort((short) (i < 3 + firstCount ? 1 : 2))
+          .putShort((short) (i < 3 ? i + 10 : i + 7)).putInt(bytes.size());
+    }
+    tokens.position(padding);
+    Path trieFile = Files.createTempFile("immutable-boundary", ".trie");
+    IntBuffer trie;
+    try {
+      new TrieBuilder(new String[]{"a", "ab"},
+          new int[]{firstCount, (firstCount << 8) | secondCount}, 2).build(trieFile.toString());
+      IntBuffer source = ByteBuffer.wrap(Files.readAllBytes(trieFile)).asIntBuffer();
+      trie = ByteBuffer.allocate((padding + source.remaining()) * 4).order(order).asIntBuffer();
+      trie.position(padding);
+      trie.put(source).position(padding);
+    } finally {
+      Files.deleteIfExists(trieFile);
+    }
+    ShortBuffer costs = ByteBuffer.allocate((padding + 4) * 2).order(order).asShortBuffer();
+    costs.position(padding);
+    costs.put(new short[]{1, 1, 1, 23}).position(padding);
+    Dictionary dictionary = new Dictionary(costs, pos, tokens, trie,
+        new String[]{"名詞"}, new String[]{"*"}, new String[]{"*"});
+    assertEquals(padding, costs.position());
+    assertEquals(padding, pos.position());
+    assertEquals(padding, tokens.position());
+    assertEquals(padding, trie.position());
+    assertEquals(order, pos.order());
+    assertEquals(order, tokens.order());
+    return dictionary;
+  }
+
+  private static void writeChars(DataOutputStream out, String value, ByteOrder order) throws Exception {
+    for (char c : value.toCharArray()) out.writeChar(order == ByteOrder.BIG_ENDIAN ? c : Character.reverseBytes(c));
   }
 
   private static CToken[] search(Dictionary dictionary, String text) {

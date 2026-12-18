@@ -23,7 +23,12 @@ package com.github.lucene_gosen.core.dictionary;
 import java.util.Arrays;
 import java.util.List;
 
-/** Immutable, fully decoded part-of-speech data for a morpheme. */
+/**
+ * Immutable, thread-safe, fully decoded morpheme data. Part of speech uses
+ * hyphen-separated ChaSen POS categories; basicForm is "*" when unchanged.
+ * Readings and pronunciations must be non-null and contain no null elements;
+ * both are defensively copied into unmodifiable lists.
+ */
 public record Morpheme(String partOfSpeech, String conjugationalType,
     String conjugationalForm, String basicForm, List<String> readings,
     List<String> pronunciations, String additionalInformation) {
@@ -67,7 +72,7 @@ public record Morpheme(String partOfSpeech, String conjugationalType,
   public String toString() {
     
     StringBuilder partOfSpeechData = new StringBuilder();
-    String[] parts = partOfSpeech.split("-");
+    String[] parts = partOfSpeech == null ? new String[0] : partOfSpeech.split("-");
     for (int i = 0; i < 4; i++) {
       if (i < parts.length) {
         partOfSpeechData.append(parts[i]);

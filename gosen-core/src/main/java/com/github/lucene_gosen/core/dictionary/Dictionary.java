@@ -31,7 +31,9 @@ import com.github.lucene_gosen.core.trie.CharIterator;
 import com.github.lucene_gosen.core.trie.TrieSearcher;
 
 /**
- * The <code>Dictionary</code> class wraps access to a compiled Sen dictionary
+ * Stateless, thread-safe access to a compiled Sen dictionary.
+ * Input buffers and arrays are not modified. Buffer storage is shared and must
+ * not be modified by callers while the dictionary is in use.
  */
 public class Dictionary {
   
@@ -110,6 +112,7 @@ public class Dictionary {
     int length = DictionaryUtil.readVInt(buffer);
     String basicForm = "*";
     if (length != 0) {
+      if (length > temp.length) temp = new char[length];
       DictionaryUtil.readString(buffer, temp, 0, length);
       basicForm = new String(temp, 0, length);
     }
@@ -120,6 +123,7 @@ public class Dictionary {
     for (int i = 0; i < numReadings; i++) {
       length = DictionaryUtil.readVInt(buffer);
       int readingLength = length >>> 1;
+      if (readingLength > temp.length) temp = new char[readingLength];
       if ((readingData & 1) == 0) {
         DictionaryUtil.readKatakana(buffer, temp, 0, readingLength);
       } else {
@@ -129,6 +133,7 @@ public class Dictionary {
       readings.add(reading);
       if ((length & 1) != 0) {
         int pronunciationLength = DictionaryUtil.readVInt(buffer);
+        if (pronunciationLength > temp.length) temp = new char[pronunciationLength];
         if ((readingData & 1) == 0) {
           DictionaryUtil.readKatakana(buffer, temp, 0, pronunciationLength);
         } else {
@@ -167,10 +172,12 @@ public class Dictionary {
   public CToken[] commonPrefixSearch(CharIterator iterator) {
     int size = 0;
     int[] trieSearchResults = new int[256];
-    CToken[] results = new CToken[256];
     ByteBuffer buffer = tokenBuffer.duplicate().order(tokenBuffer.order());
     
     int n = TrieSearcher.commonPrefixSearch(trieBuffer, iterator, trieSearchResults);
+    int total = 0;
+    for (int i = 0; i < n; i++) total += trieSearchResults[i] & 0xff;
+    CToken[] results = new CToken[total + 1];
 
     for (int i = 0; i < n; i++) {
       int k = trieSearchResults[i] & 0xff;
@@ -193,12 +200,15 @@ public class Dictionary {
   }
   
   /**
-   * Constructor
+   * Creates a thread-safe dictionary from each buffer's current position to its
+   * limit. All dictionary offsets are relative to these positions. Input buffer
+   * positions, limits, byte orders, contents and index arrays are not modified.
+   * Arrays are copied; buffer storage is shared and must remain unchanged.
    */
   public Dictionary(ShortBuffer connectionCostBuffer, ByteBuffer partOfSpeechInfoBuffer, ByteBuffer tokenBuffer, IntBuffer trieBuffer, String[] posIndex,
       String[] conjTypeIndex, String[] conjFormIndex) {
     // Map connection cost file
-    ShortBuffer buffer = connectionCostBuffer.asReadOnlyBuffer();
+    ShortBuffer buffer = connectionCostBuffer.slice().asReadOnlyBuffer();
     
     connectionSize1 = buffer.get();
     connectionSize2 = buffer.get();
@@ -212,10 +222,10 @@ public class Dictionary {
     this.connectionCostBuffer = buffer.slice();
     
     // Map position information file.
-    this.partOfSpeechInfoBuffer = partOfSpeechInfoBuffer.asReadOnlyBuffer().order(partOfSpeechInfoBuffer.order());
+    this.partOfSpeechInfoBuffer = partOfSpeechInfoBuffer.slice().asReadOnlyBuffer().order(partOfSpeechInfoBuffer.order());
     
     // Map token file
-    this.tokenBuffer = tokenBuffer.asReadOnlyBuffer().order(tokenBuffer.order());
+    this.tokenBuffer = tokenBuffer.slice().asReadOnlyBuffer().order(tokenBuffer.order());
     ByteBuffer tokens = this.tokenBuffer.duplicate().order(this.tokenBuffer.order());
     this.bosToken = new CToken();
     this.bosToken.read(tokens);
@@ -225,7 +235,7 @@ public class Dictionary {
     this.unknownToken.read(tokens);
     
     // Map double array trie dictionary
-    this.trieBuffer = trieBuffer.asReadOnlyBuffer();
+    this.trieBuffer = trieBuffer.slice().asReadOnlyBuffer();
     
     // indexes (unique POS values, etc)
     this.posIndex = posIndex.clone();
