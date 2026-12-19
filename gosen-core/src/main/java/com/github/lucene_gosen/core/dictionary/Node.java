@@ -22,7 +22,9 @@
 package com.github.lucene_gosen.core.dictionary;
 
 /**
- * A node within the {@link Viterbi} cost lattice
+ * A morpheme candidate used by {@link Viterbi}. The lattice owns connection
+ * states separately; the legacy public links remain for compatibility.
+ * Tokenizer lookup results still use {@link #rnext}.
  */
 final public class Node implements Cloneable {
   
