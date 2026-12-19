@@ -17,10 +17,68 @@
 
 package com.github.lucene_gosen.lucene;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import org.apache.lucene.tests.util.LuceneTestCase;
 import org.junit.Test;
 
 public class TestToStringUtil extends LuceneTestCase {
+
+  @Test
+  public void testMissingPOSResourceIsolation() throws Exception {
+    assertPOSResourceFailureIsolation(false);
+  }
+
+  @Test
+  public void testUnreadablePOSResourceIsolation() throws Exception {
+    assertPOSResourceFailureIsolation(true);
+  }
+
+  private void assertPOSResourceFailureIsolation(boolean unreadable) throws Exception {
+    URL classes = ToStringUtil.class.getProtectionDomain().getCodeSource().getLocation();
+    // A fresh loader gives each scenario its own class initialization state.
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {classes}, null) {
+      @Override
+      public InputStream getResourceAsStream(String name) {
+        if (name.endsWith("/pos-translations.properties")) {
+          return unreadable ? new InputStream() {
+            @Override
+            public int read() throws IOException {
+              throw new IOException("simulated unreadable POS resource");
+            }
+          } : null;
+        }
+        return super.getResourceAsStream(name);
+      }
+    }) {
+      Class<?> utility = loader.loadClass(ToStringUtil.class.getName());
+      var lookup = utility.getMethod("getPOSTranslation", String.class);
+      assertNull(lookup.invoke(null, (Object) null));
+      InvocationTargetException first = expectThrows(InvocationTargetException.class,
+          () -> lookup.invoke(null, "名詞"));
+      assertTrue(first.getCause() instanceof ExceptionInInitializerError);
+      Throwable failure = first.getCause().getCause();
+      assertTrue(failure instanceof IllegalStateException);
+      assertTrue(failure.getMessage().contains(unreadable
+          ? "Cannot load POS translations:" : "Missing POS translations:"));
+      if (unreadable) {
+        assertTrue(failure.getCause() instanceof IOException);
+      }
+      InvocationTargetException later = expectThrows(InvocationTargetException.class,
+          () -> lookup.invoke(null, "名詞"));
+      assertTrue(later.getCause() instanceof NoClassDefFoundError);
+      assertNull(lookup.invoke(null, (Object) null));
+      assertEquals("katakana", utility.getMethod("getRomanization", String.class)
+          .invoke(null, "カタカナ"));
+      assertEquals("1-row", utility.getMethod("getConjTypeTranslation", String.class)
+          .invoke(null, "一段"));
+      assertEquals("base", utility.getMethod("getConjFormTranslation", String.class)
+          .invoke(null, "基本形"));
+    }
+  }
 
   @Test
   public void testAllLegacyPOSTranslations() {
