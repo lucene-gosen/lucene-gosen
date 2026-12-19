@@ -41,83 +41,59 @@ public class Viterbi {
    */
   private final Tokenizer tokenizer;
   
-  /**
-   * The beginning-of-string Node
-   */
-  private Node bosNode;
-  
-  /**
-   * The end-of-string Node
-   */
-  private Node eosNode;
-  
-  /**
-   * An array of linked lists of possible morphemes ending at a given position
-   */
-  private Node[] endNodeList;
-  
-  /**
-   * Calculates the best connection for each of a linked list of Nodes
-   *
-   * @param position The shared starting position of the linked list of Nodes 
-   * @param limit One greater than the last index of the sentence
-   * @param rNode The head of the linked list of Nodes
-   * @param sentence The original sentence
-   */
-  final private void calculateConnectionCosts(int position, int limit, Node rNode, Sentence sentence)throws IOException  {
-    for (; rNode != null; rNode = rNode.rnext) {
+  /** Connect candidates in lookup order; bucket order and <= preserve tie breaking. */
+  private void calculateConnectionCosts(Lattice lattice, int position, int limit,
+      List<Node> candidates, Sentence sentence) throws IOException {
+    for (Node candidate : candidates) {
+      Lattice.Entry best = null;
       int bestCost = Integer.MAX_VALUE;
-      Node bestNode = null;
-      
-      for (Node lNode = endNodeList[position]; lNode != null; lNode = lNode.lnext) {
-        int cost = lNode.cost + tokenizer.getDictionary().getCost(lNode.prev, lNode, rNode);
+      List<Lattice.Entry> predecessors = lattice.endingAt(position);
+      for (int i = predecessors.size() - 1; i >= 0; i--) {
+        Lattice.Entry left = predecessors.get(i);
+        int cost = left.cost + tokenizer.getDictionary().getCost(
+            left.previousNode(), left.node, candidate);
         if (cost <= bestCost) {
-          bestNode = lNode;
+          best = left;
           bestCost = cost;
         }
       }
-      
-      rNode.prev = bestNode;
-      rNode.cost = bestCost;
-      int x = position + rNode.span;
-      
-      rNode.lnext = endNodeList[x];
-      endNodeList[x] = rNode;
-      
-      if (rNode.rcAttr2 != 0) {
-        SentenceIterator it = sentence.iterator();
-        int pos2 = rNode.span + position;
-        if(pos2 == limit){
-          continue;
-        }
-        //winding to pos2
-        int pos3 = 0;
-        for(int i=0;i<=pos2;i++){
-          if(it.hasNextOrigin()){
-            pos3 = it.nextOrigin();
-          }
-        }
-        // safety check
-        if(pos2 != pos3){
-          continue;
-        }
-        Node rNode2 = lookup(it, sentence.getCharacters(), sentence.getReadingConstraint(pos2));
-        for (; rNode2 != null; rNode2 = rNode2.rnext) {
-          rNode2 = rNode2.clone();
-          rNode2.cost = rNode.cost + tokenizer.getDictionary().getCost(rNode.prev, rNode, rNode2);
-          rNode2.prev = rNode;
-          
-          int y = pos2 + rNode2.span;
-          
-          rNode2.lnext = endNodeList[y];
-          endNodeList[y] = rNode2;
-        }
+      Lattice.Entry connected = lattice.add(position + candidate.span, candidate, best, bestCost);
+      if (candidate.rcAttr2 != 0) {
+        expandRcAttr2Successors(lattice, position, limit, connected, sentence);
       }
-      
-
     }
   }
-  
+
+  /**
+   * Retain the extra predecessor context for rcAttr2 by expanding one successor
+   * layer immediately. This is deliberately not recursive. The origin-count
+   * rewind and equality guard reproduce the legacy iterator behavior, including
+   * skipped characters and reading constraints.
+   */
+  private void expandRcAttr2Successors(Lattice lattice, int position, int limit,
+      Lattice.Entry left, Sentence sentence) throws IOException {
+    SentenceIterator iterator = sentence.iterator();
+    int end = position + left.node.span;
+    if (end == limit) {
+      return;
+    }
+    int origin = 0;
+    for (int i = 0; i <= end; i++) {
+      if (iterator.hasNextOrigin()) {
+        origin = iterator.nextOrigin();
+      }
+    }
+    if (end != origin) {
+      return;
+    }
+    for (Node candidate : lookup(iterator, sentence.getCharacters(), sentence.getReadingConstraint(end))) {
+      // Each forced connection owns its token cost, independently of normal lookup.
+      Node successor = candidate.clone();
+      int cost = left.cost + tokenizer.getDictionary().getCost(left.previousNode(), left.node, successor);
+      lattice.add(end + successor.span, successor, left, cost);
+    }
+  }
+
   /**
    * Looks up potential Nodes from the current origin of the given
    * SentenceIterator
@@ -125,43 +101,39 @@ public class Viterbi {
    * @param iterator The iterator to search from
    * @param surface The underlying character array
    * @param constraint The reading constraint to apply
-   * @return The head of a list of <code>Node</code>s linked through
-   *         <code>Node.rnext</code> 
+   * @return Candidates in tokenizer lookup order
    * @throws IOException
    */
-  private Node lookup(SentenceIterator iterator, char[] surface, Reading constraint) throws IOException {
-    Node resultNode = tokenizer.lookup(iterator, surface);
-    
+  private List<Node> lookup(SentenceIterator iterator, char[] surface, Reading constraint) throws IOException {
+    List<Node> candidates = lookupCandidates(iterator, surface);
     if (constraint == null) {
-      return resultNode;
+      return candidates;
     }
-    
-    Node filteredResultNode = null;
-    Node lastNode = null;
-    for (Node node = resultNode; node != null; node = node.rnext) {
-      if ((node.length == constraint.length) && (node.morpheme.getReadings().contains(constraint.text))) {
-        if (filteredResultNode == null) {
-          filteredResultNode = node;
-        } else {
-          lastNode.rnext = node;
-        }
-        lastNode = node;
+    List<Node> filtered = new ArrayList<>();
+    for (Node node : candidates) {
+      if (node.length == constraint.length && node.morpheme.getReadings().contains(constraint.text)) {
+        filtered.add(node);
       }
     }
-    
-    if (lastNode != null) {
-      lastNode.rnext = null;
-      return filteredResultNode;
+    if (!filtered.isEmpty()) {
+      return filtered;
     }
-    
-    // Synthesize Node
-    Node unknownNode = tokenizer.getUnknownNode(surface, iterator.origin(), constraint.length, constraint.length + iterator.skippedCharCount());
-    Morpheme unknownMorpheme = new Morpheme(unknownNode.morpheme.getPartOfSpeech(), null, null, "*", 
+    Node unknownNode = tokenizer.getUnknownNode(surface, iterator.origin(), constraint.length,
+        constraint.length + iterator.skippedCharCount());
+    unknownNode.morpheme = new Morpheme(unknownNode.morpheme.getPartOfSpeech(), null, null, "*",
         new String[] { constraint.text }, new String[0], unknownNode.morpheme.getAdditionalInformation());
-    unknownNode.morpheme = unknownMorpheme;
-    return unknownNode;
+    return List.of(unknownNode);
   }
-  
+
+  /** Adapt the existing tokenizer chain at the boundary; lattice state uses lists. */
+  private List<Node> lookupCandidates(SentenceIterator iterator, char[] surface) throws IOException {
+    List<Node> candidates = new ArrayList<>();
+    for (Node node = tokenizer.lookup(iterator, surface); node != null; node = node.rnext) {
+      candidates.add(node);
+    }
+    return candidates;
+  }
+
   /**
    * Gets the possible tokens from a Sentence at a given position. Any reading
    * constraints on the Sentence are ignored
@@ -172,16 +144,12 @@ public class Viterbi {
    * @throws IOException
    */
   public List<Token> getPossibleTokens(Sentence sentence, int position) throws IOException {
-    Node resultNode = tokenizer.lookup(sentence.unconstrainedIterator(position), sentence.getCharacters());
-    
     String sentenceString = new String(sentence.getCharacters());
     List<Token> tokenList = new ArrayList<Token>();
-    while (resultNode != null) {
-      Token token = new Token(sentenceString, resultNode);
-      tokenList.add(token);
-      resultNode = resultNode.rnext;
+    for (Node node : lookupCandidates(sentence.unconstrainedIterator(position), sentence.getCharacters())) {
+      tokenList.add(new Token(sentenceString, node));
     }
-    
+
     return tokenList;
   }
   
@@ -197,57 +165,28 @@ public class Viterbi {
     int length = iterator.length();
     char[] surface = sentence.getCharacters();
     
-    // Initialize the Viterbi lattice
-    bosNode = tokenizer.getBOSNode();
-    eosNode = tokenizer.getEOSNode();
-    endNodeList = new Node[length + 1];
-    endNodeList[0] = bosNode;
-    endNodeList[length] = null;
-    
-    // Look up potential morphemes at each position in the sentence, and
-    // join them to the lattice
+    Lattice lattice = new Lattice(length, tokenizer.getBOSNode(), tokenizer.getEOSNode());
     while (iterator.hasNextOrigin()) {
       int position = iterator.nextOrigin();
       int base = position - iterator.skippedCharCount();
-      if (endNodeList[base] != null) {
-        Node rNode = lookup(iterator, surface, sentence.getReadingConstraint(position));
-        if (rNode != null) {
-          calculateConnectionCosts(base, length, rNode, sentence);
-        }
+      if (!lattice.endingAt(base).isEmpty()) {
+        calculateConnectionCosts(lattice, base, length,
+            lookup(iterator, surface, sentence.getReadingConstraint(position)), sentence);
       }
     }
-    
-    // Find the most likely connection from the last position where a
-    // morpheme ended to the end-of-string. If there were no morphemes, this
-    // will connect to the beginning-of-string node.
     for (int position = length; position >= 0; position--) {
-      if (endNodeList[position] != null) {
-        calculateConnectionCosts(position, length, eosNode, sentence);
-        // Once we have connected the end-of-string node, leave the loop. 
+      if (!lattice.endingAt(position).isEmpty()) {
+        calculateConnectionCosts(lattice, position, length, List.of(lattice.eos), sentence);
         break;
       }
     }
-    
-    // Working backwards from the end-of-string Node, make the forward
-    // connections along the most likely path
-    Node node = eosNode;
-    for (Node prevNode; node.prev != null;) {
-      prevNode = node.prev;
-      prevNode.next = node;
-      node = prevNode;
-    }
-    
-    // Convert to Token list
     String sentenceString = new String(sentence.getCharacters());
     List<Token> tokenList = reuse;
     tokenList.clear();
-    node = bosNode.next;
-    while ((node != null) && (node.next != null)) {
-      Token token = new Token(sentenceString, node);
-      tokenList.add(token);
-      node = node.next;
+    for (Node node : lattice.bestPath()) {
+      tokenList.add(new Token(sentenceString, node));
     }
-    
+
     return tokenList;
   }
   
