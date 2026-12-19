@@ -42,4 +42,20 @@ public class LatticeTest {
     lattice.add(0, eos, lattice.endingAt(0).get(0), 0);
     assertTrue(lattice.bestPath().isEmpty());
   }
+  @Test
+  public void disconnectedEosWithNullPredecessorHasEmptyPath() {
+    Node eos = new Node();
+    Lattice lattice = new Lattice(2, new Node(), eos);
+    lattice.add(2, eos, null, 0);
+    assertTrue(lattice.bestPath().isEmpty());
+  }
+
+  @Test
+  public void disconnectedEosDiscardsUnattachedIntermediatePath() {
+    Node eos = new Node();
+    Lattice lattice = new Lattice(2, new Node(), eos);
+    Lattice.Entry unattached = lattice.add(1, new Node(), null, 0);
+    lattice.add(2, eos, unattached, 0);
+    assertTrue(lattice.bestPath().isEmpty());
+  }
 }
