@@ -88,7 +88,10 @@ luceneVersion = 10.4.0
 
 Build the separate libraries with `./gradlew :gosen-core:jar :gosen-lucene:jar`.
 The jars are under each module's `build/libs/`. Use both jars with the Lucene
-adapter. These separate jars do not bundle a dictionary or runtime dependencies.
+adapter. These separate jars do not bundle a compiled dictionary or runtime dependencies.
+As a temporary M1 bridge, the `gosen-lucene` jar and sources jar include IPADIC's
+`pos-translations.properties` for English POS display labels. M2 will remove this
+bundling together with the bridge.
 Also provide compiled dictionary resources (IPADIC or NAIST Chasen) under
 `com/github/lucene_gosen/core/` on the classpath, or configure an explicit
 `dictionaryDir` pointing to the directory containing the `.sen` files. Add
