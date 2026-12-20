@@ -215,11 +215,18 @@ public class SenFactory {
    * @param dictionaryDir a directory of dictionary
    * @param tokenizeUnknownKatakana
    * @return A StringTagger
-     */
+   * @deprecated use getTextTokenizer instead.
+   */
+  @Deprecated
   public static StringTagger getStringTagger(String dictionaryDir, boolean tokenizeUnknownKatakana) {
     return new StringTagger(getTokenizer(dictionaryDir, tokenizeUnknownKatakana));
   }
   
+  /** Creates the core text/Reader tokenizer with the existing dictionary loader. */
+  public static TextTokenizer getTextTokenizer(String dictionaryDir, boolean tokenizeUnknownKatakana) {
+    return new TextTokenizer(getTokenizer(dictionaryDir, tokenizeUnknownKatakana));
+  }
+
   /**
    * Creates a ReadingProcessor from the given configuration
    *

@@ -25,7 +25,7 @@ import com.github.lucene_gosen.core.dictionary.Sentence;
 import com.github.lucene_gosen.core.dictionary.Token;
 
 /**
- * Represents a Node filter capable of both pre- and post-processing. Filters
+ * Represents a token filter capable of both pre- and post-processing. Filters
  * are applied as follows:
  * 
  * <p>
@@ -46,7 +46,8 @@ public interface StreamFilter {
   public void preProcess(Sentence sentence);
   
   /**
-   * Post-processes analysed tokens
+   * Post-processes analysed tokens. Token values are immutable; construct
+   * replacements and return the selected list rather than mutating tokens.
    * 
    * @param tokens The analysed tokens
    * @return The post-processed tokens

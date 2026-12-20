@@ -19,9 +19,9 @@ package com.github.lucene_gosen.lucene;
 
 import java.io.IOException;
 
-import com.github.lucene_gosen.core.StreamTagger2;
+import com.github.lucene_gosen.core.TokenCursor;
 import com.github.lucene_gosen.core.SenFactory;
-import com.github.lucene_gosen.core.StringTagger;
+import com.github.lucene_gosen.core.TextTokenizer;
 import com.github.lucene_gosen.core.dictionary.Morpheme;
 import com.github.lucene_gosen.core.dictionary.Token;
 import com.github.lucene_gosen.core.filter.StreamFilter;
@@ -54,7 +54,7 @@ import org.apache.lucene.util.AttributeFactory;
  * </ul>
  */
 public final class GosenTokenizer extends Tokenizer {
-  private final StreamTagger2 tagger;
+  private final TokenCursor tagger;
 
   // Term attributes
   private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
@@ -97,11 +97,11 @@ public final class GosenTokenizer extends Tokenizer {
    */
   public GosenTokenizer(AttributeFactory factory, StreamFilter filter, String dictionaryDir, boolean tokenizeUnknownKatakana) {
     super(factory);
-    StringTagger stringTagger = SenFactory.getStringTagger(dictionaryDir, tokenizeUnknownKatakana);
+    TextTokenizer tokenizer = SenFactory.getTextTokenizer(dictionaryDir, tokenizeUnknownKatakana);
     if (filter != null) {
-      stringTagger.addFilter(filter);
+      tokenizer.addFilter(filter);
     }
-    tagger = new StreamTagger2(stringTagger, this.input);
+    tagger = tokenizer.tokenize(this.input);
   }
 
   @Override

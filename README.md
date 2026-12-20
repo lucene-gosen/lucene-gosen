@@ -108,10 +108,35 @@ Solr schema. Analysis SPI registration is not included in this step.
 Compiled dictionary resources now live under `com/github/lucene_gosen/core/`;
 update explicit dictionary directory paths accordingly. The `.sen` format is unchanged.
 
-`StreamTagger` retains its legacy 256-character reader behavior and stream
-filters. `StreamTagger2`, used by the Lucene tokenizer, uses Unicode sentence
-boundaries with a 4096-character buffer and exposes `next`, `reset`, and `end`.
-They are distinct APIs, not drop-in replacements. A full migration guide is
-planned for M5.
+The core API supports both text and Reader input:
+
+```java
+TextTokenizer tokenizer = SenFactory.getTextTokenizer(dictionaryDir, false);
+List<Token> snapshot = tokenizer.tokenize("東京都"); // owned, unmodifiable list
+TokenCursor cursor = tokenizer.tokenize(reader);    // caller owns the Reader
+for (Token token; (token = cursor.next()) != null; ) {
+  System.out.println(token.getSurface());
+}
+int finalOffset = cursor.end();
+```
+
+`Token` is an immutable result containing a `Morpheme`, surface, UTF-16 range,
+accumulated Viterbi cost and sentence-start flag. Retained tokens survive later
+analysis and cursor resets. Use constructors or `at(start, sentenceStart)` to
+create replacement values instead of setters. Overloads taking a reuse list
+still return the list selected by the filter chain; use the returned value.
+
+`TokenCursor`, used directly by the Lucene adapter, retains Unicode sentence
+boundaries, the 4096-character buffer, and `next`, `reset`, and `end`.
+`StringTagger` and `StreamTagger2` are deprecated compatibility facades.
+`StreamTagger` retains its distinct legacy 256-character Reader behavior,
+including its empty-buffer handling, and is also deprecated.
+
+The mutable `Node` API and `CToken` dictionary results have been removed.
+Dictionary and tokenizer searches return ordered immutable `Candidate` values
+referencing the same decoded `Morpheme` model; path costs and predecessors belong
+to the lattice. Fixed-length Sen storage entries are confined to the compiler
+and dictionary loader as `compiler.SenToken`. A full migration guide is planned
+for M5.
 
 Run all tests, including golden snapshots, with `./gradlew test`.

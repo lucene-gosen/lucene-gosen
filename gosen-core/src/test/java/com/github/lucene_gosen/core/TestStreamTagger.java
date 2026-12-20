@@ -84,4 +84,22 @@ public class TestStreamTagger {
     assertNotNull(first);
     assertTrue("First token should have sentence start", first.isSentenceStart());
   }
+
+  @Test
+  public void legacyEmptyBufferBehaviorDependsOnHasNextVersusNext() throws Exception {
+    // The first 256 characters produce no tokens. The old API deliberately
+    // stops hasNext(), while direct next() skips that chunk without counting it.
+    String text = " ".repeat(256) + "東京";
+    StreamTagger checked = new StreamTagger(SenTestUtil.getStringTagger(), new StringReader(text));
+    assertFalse(checked.hasNext());
+    assertTrue(checked.hasNext());
+    assertEquals(256, checked.next().getStart());
+
+    StreamTagger direct = new StreamTagger(SenTestUtil.getStringTagger(), new StringReader(text));
+    Token token = direct.next();
+    assertEquals("東京", token.getSurface());
+    assertEquals(0, token.getStart());
+    assertTrue(token.isSentenceStart());
+    assertNull(direct.next());
+  }
 }

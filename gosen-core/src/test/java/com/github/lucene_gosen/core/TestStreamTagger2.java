@@ -32,7 +32,7 @@ public class TestStreamTagger2 {
     return new StreamTagger2(SenTestUtil.getStringTagger(), reader);
   }
 
-  // Tokens are reused internally: check each token before requesting the next.
+  // Check every token range, including transitions across internal buffers.
   private void assertText(StreamTagger2 stream, String text) throws IOException {
     int previousEnd = 0;
     int count = 0;

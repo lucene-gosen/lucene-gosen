@@ -29,6 +29,8 @@ import com.github.lucene_gosen.core.dictionary.Token;
 import com.github.lucene_gosen.core.filter.StreamFilter;
 
 /**
+ * Legacy 256-character Reader policy. Prefer TextTokenizer.tokenize(Reader).
+ * @deprecated retained for its distinct segmentation and empty-buffer behavior.
  * Tokenizes text read from a {@link java.io.Reader <code>java.io.Reader</code>}
  * 
  * <p>See examples.StreamTaggerDemo in the Sen source for an example of how to
@@ -40,6 +42,7 @@ import com.github.lucene_gosen.core.filter.StreamFilter;
  * memory and time
  * 
  */
+@Deprecated
 public class StreamTagger {
   
   /**
@@ -122,26 +125,9 @@ public class StreamTagger {
   public boolean hasNext() throws IOException {
     
     if ((tokens == null) || (currentTokenIndex == tokens.size())) {
-      int i;
-      do {
-        i = readToBuffer();
-        if (i == -1) {
-          return false;
-        }
-        tokens = stringTagger.analyze(new String(buffer, 0, i), new ArrayList<Token>());
-      } while (tokens == null);
-      this.currentTokenIndex = 0;
-      
-      // Set the token starts to their position within the stream
-      if (tokens != null) {
-        for (int n = 0; n < tokens.size(); n++) {
-          Token token = tokens.get(n);
-          tokens.set(n, token.at(token.getStart() + lastReadOffset, n == 0));
-        }
-      }
-      lastReadOffset += i;
+      if (!loadTokens(false)) return false;
     }
-    
+
     // In case of a stream containing only newlines
     if (tokens.size() == 0) {
       return false;
@@ -158,30 +144,29 @@ public class StreamTagger {
    */
   public Token next() throws IOException {
     if ((tokens == null) || (tokens.size() == currentTokenIndex)) {
-      int i;
-      
-      do {
-        i = readToBuffer();
-        if (i == -1) {
-          return null;
-        }
-        tokens = stringTagger.analyze(new String(buffer, 0, i), new ArrayList<Token>());
-      } while (tokens == null || tokens.isEmpty());
-      currentTokenIndex = 0;
-      
-      // Set the token starts to their position within the stream
-      if (tokens != null) {
-        for (int n = 0; n < tokens.size(); n++) {
-          Token token = tokens.get(n);
-          tokens.set(n, token.at(token.getStart() + lastReadOffset, n == 0));
-        }
-      }
-      this.lastReadOffset += i;
+      if (!loadTokens(true)) return null;
     }
-    
+
     return tokens.get(currentTokenIndex++);
   }
   
+  private boolean loadTokens(boolean skipEmpty) throws IOException {
+    int count;
+    do {
+      count = readToBuffer();
+      if (count == -1) return false;
+      tokens = stringTagger.analyze(new String(buffer, 0, count), new ArrayList<>());
+    } while (tokens == null || (skipEmpty && tokens.isEmpty()));
+    currentTokenIndex = 0;
+    for (int n = 0; n < tokens.size(); n++) {
+      Token token = tokens.get(n);
+      tokens.set(n, token.at(token.getStart() + lastReadOffset, n == 0));
+    }
+    // Deliberately only counts the final buffer, as in the legacy next() loop.
+    lastReadOffset += count;
+    return true;
+  }
+
   /**
    * Adds a {@link StreamFilter}
    *
