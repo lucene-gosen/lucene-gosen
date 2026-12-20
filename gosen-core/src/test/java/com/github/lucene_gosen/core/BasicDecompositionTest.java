@@ -216,7 +216,6 @@ public class BasicDecompositionTest {
   @Test
   public void testDifferentDictionary01() throws IOException {
     String testString = "これは本ではない";
-    String naistChasenDir = "./dictionary/naist-chasen/compiled-dictionaries/com/github/lucene_gosen/core";
 
     Token[] expectedIpadicTokens = new Token[] {
         new Token ("これ", 1848, 0, 2, new Morpheme ("名詞-代名詞-一般", "*", "*", "*", new String[]{"コレ"}, new String[]{"コレ"}, null)),
@@ -238,7 +237,7 @@ public class BasicDecompositionTest {
     };
 
     StringTagger ipadicTagger = SenFactory.getStringTagger(SenTestUtil.IPADIC_DIR, false);
-    StringTagger naistChasenTagger = SenFactory.getStringTagger(naistChasenDir, false);
+    StringTagger naistChasenTagger = SenFactory.getStringTagger(SenTestUtil.NAIST_CHASEN_DIR, false);
 
     assertNotSame(ipadicTagger, naistChasenTagger);
 
