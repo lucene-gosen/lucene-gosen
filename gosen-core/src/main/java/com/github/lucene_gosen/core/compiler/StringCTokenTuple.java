@@ -19,18 +19,17 @@
 
 package com.github.lucene_gosen.core.compiler;
 
-import com.github.lucene_gosen.core.dictionary.CToken;
 
 /**
- * A tuple comprising a String and a CToken
+ * A tuple comprising a String and a SenToken
  */
 public class StringCTokenTuple implements Comparable<StringCTokenTuple> {
   
   /** The tuple's String */
   public final String key;
   
-  /** The tuple's CToken  */
-  public final CToken value;
+  /** The tuple's SenToken  */
+  public final SenToken value;
   
   public int compareTo(StringCTokenTuple other) {
     return key.compareTo(other.key);
@@ -38,9 +37,9 @@ public class StringCTokenTuple implements Comparable<StringCTokenTuple> {
   
   /**
    * @param key The tuple's String
-   * @param value The tuple's CToken
+   * @param value The tuple's SenToken
    */
-  public StringCTokenTuple(String key, CToken value) {
+  public StringCTokenTuple(String key, SenToken value) {
     this.key = key;
     this.value = value;
   }

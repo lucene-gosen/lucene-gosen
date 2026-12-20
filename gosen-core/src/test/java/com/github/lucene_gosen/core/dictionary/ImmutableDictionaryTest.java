@@ -2,6 +2,7 @@ package com.github.lucene_gosen.core.dictionary;
 
 import static org.junit.Assert.*;
 
+import com.github.lucene_gosen.core.compiler.SenToken;
 import com.github.lucene_gosen.core.trie.CharIterator;
 import com.github.lucene_gosen.core.trie.TrieBuilder;
 import java.io.ByteArrayOutputStream;
@@ -40,25 +41,20 @@ public class ImmutableDictionaryTest {
   @Test
   public void resultsAndMorphemesSurviveInterleavedSearches() throws Exception {
     Dictionary dictionary = dictionary();
-    CToken[] first = search(dictionary, "ab");
-    assertFalse(first[0].terminator);
-    assertFalse(first[1].terminator);
-    assertTrue(first[2].terminator);
-    CToken[] second = search(dictionary, "a");
+    List<Candidate> first = search(dictionary, "ab");
+    assertEquals(2, first.size());
+    List<Candidate> second = search(dictionary, "a");
     assertNotSame(first, second);
-    assertNotSame(first[0], second[0]);
-    assertFalse(first[1].terminator);
-    first[0].cost = -99;
-    assertEquals(7, second[0].cost);
-    assertTrue(search(dictionary, "z")[0].terminator);
-    Morpheme a = new Morpheme(dictionary, second[0].partOfSpeechIndex);
-    Morpheme b = new Morpheme(dictionary, first[1].partOfSpeechIndex);
+    assertEquals(2, first.size());
+    assertEquals(7, second.get(0).dictionaryCost());
+    assertTrue(search(dictionary, "z").isEmpty());
+    Morpheme a = second.get(0).morpheme();
+    Morpheme b = first.get(1).morpheme();
     assertEquals(List.of("ア"), a.getReadings());
     assertEquals(List.of("イ"), b.getReadings());
     assertEquals("*", a.getBasicForm());
-    CToken bos = dictionary.getBOSToken();
-    bos.cost = -99;
-    assertEquals(0, dictionary.getBOSToken().cost);
+    assertThrows(UnsupportedOperationException.class, () -> first.clear());
+    assertEquals(0, dictionary.getBOSToken().dictionaryCost());
   }
 
   @Test
@@ -69,12 +65,12 @@ public class ImmutableDictionaryTest {
       for (int thread = 0; thread < 4; thread++) {
         tasks.add(() -> {
           for (int i = 0; i < 500; i++) {
-            CToken[] tokens = search(dictionary, "ab");
-            assertEquals(7, tokens[0].cost);
-            assertEquals(9, tokens[1].cost);
-            assertTrue(tokens[2].terminator);
-            assertEquals(List.of("ア"), new Morpheme(dictionary, tokens[0].partOfSpeechIndex).getReadings());
-            assertEquals(List.of("イ"), new Morpheme(dictionary, tokens[1].partOfSpeechIndex).getPronunciations());
+            List<Candidate> tokens = search(dictionary, "ab");
+            assertEquals(7, tokens.get(0).dictionaryCost());
+            assertEquals(9, tokens.get(1).dictionaryCost());
+            assertEquals(2, tokens.size());
+            assertEquals(List.of("ア"), tokens.get(0).morpheme().getReadings());
+            assertEquals(List.of("イ"), tokens.get(1).morpheme().getPronunciations());
           }
           return null;
         });
@@ -99,7 +95,7 @@ public class ImmutableDictionaryTest {
     List<String> pronunciations = List.of("は".repeat(700), "別発音");
     Dictionary dictionary = fixture(ByteOrder.BIG_ENDIAN, 0, 1, 1,
         basic, readings, pronunciations, false);
-    Morpheme decoded = dictionary.readMorpheme(search(dictionary, "a")[0].partOfSpeechIndex);
+    Morpheme decoded = search(dictionary, "a").get(0).morpheme();
     assertEquals(basic, decoded.getBasicForm());
     assertEquals(readings, decoded.getReadings());
     assertEquals(pronunciations, decoded.getPronunciations());
@@ -126,22 +122,17 @@ public class ImmutableDictionaryTest {
   public void sizesResultsForHomonymsAndMoreThan255Matches() throws Exception {
     Dictionary dictionary = fixture(ByteOrder.BIG_ENDIAN, 0, 255, 2, "",
         List.of(), List.of(), true);
-    CToken[] one = search(dictionary, "a");
-    assertEquals(256, one.length);
-    assertTrue(one[255].terminator);
-    CToken[] exactBoundary = search(fixture(ByteOrder.BIG_ENDIAN, 0, 255, 1, "",
+    List<Candidate> one = search(dictionary, "a");
+    assertEquals(255, one.size());
+    List<Candidate> exactBoundary = search(fixture(ByteOrder.BIG_ENDIAN, 0, 255, 1, "",
         List.of(), List.of(), true), "ab");
-    assertEquals(257, exactBoundary.length);
-    assertFalse(exactBoundary[255].terminator);
-    assertTrue(exactBoundary[256].terminator);
-    CToken[] both = search(dictionary, "ab");
-    assertEquals(258, both.length);
+    assertEquals(256, exactBoundary.size());
+    List<Candidate> both = search(dictionary, "ab");
+    assertEquals(257, both.size());
     for (int i = 0; i < 257; i++) {
-      assertFalse(both[i].terminator);
-      assertEquals(i + 10, both[i].cost);
+      assertEquals(i + 10, both.get(i).dictionaryCost());
     }
-    assertTrue(both[257].terminator);
-    assertEquals(1, search(dictionary, "z").length);
+    assertTrue(search(dictionary, "z").isEmpty());
   }
 
   @Test
@@ -149,17 +140,18 @@ public class ImmutableDictionaryTest {
     for (ByteOrder order : List.of(ByteOrder.BIG_ENDIAN, ByteOrder.LITTLE_ENDIAN)) {
       Dictionary dictionary = fixture(order, 7, 2, 1, "基本",
           List.of("よみ", "べつ"), List.of("はつおん", "べつ"), false);
-      assertEquals(10, dictionary.getBOSToken().cost);
-      assertEquals(11, dictionary.getEOSToken().cost);
-      assertEquals(12, dictionary.getUnknownToken().cost);
-      CToken[] tokens = search(dictionary, "ab");
-      assertEquals(4, tokens.length);
-      assertEquals(12, tokens[2].cost);
-      Morpheme decoded = dictionary.readMorpheme(tokens[2].partOfSpeechIndex);
+      assertEquals(10, dictionary.getBOSToken().dictionaryCost());
+      assertEquals(11, dictionary.getEOSToken().dictionaryCost());
+      assertEquals(12, dictionary.getUnknownToken().dictionaryCost());
+      List<Candidate> tokens = search(dictionary, "ab");
+      assertEquals(3, tokens.size());
+      assertEquals(12, tokens.get(2).dictionaryCost());
+      Morpheme decoded = tokens.get(2).morpheme();
       assertEquals("基本", decoded.getBasicForm());
       assertEquals(List.of("よみ", "べつ"), decoded.getReadings());
       assertEquals(List.of("はつおん", "べつ"), decoded.getPronunciations());
-      assertEquals(23, dictionary.getCost(new Node(), new Node(), new Node()));
+      Candidate empty = new Candidate(null, (short) 0, (short) 0, (short) 0, (short) 0, 0, 0, 0);
+      assertEquals(23, dictionary.getCost(empty, empty, empty));
     }
   }
 
@@ -226,7 +218,7 @@ public class ImmutableDictionaryTest {
     for (char c : value.toCharArray()) out.writeChar(order == ByteOrder.BIG_ENDIAN ? c : Character.reverseBytes(c));
   }
 
-  private static CToken[] search(Dictionary dictionary, String text) {
+  private static List<Candidate> search(Dictionary dictionary, String text) {
     return dictionary.commonPrefixSearch(new CharIterator() {
       private int index;
       public boolean hasNext() { return index < text.length(); }
@@ -242,16 +234,16 @@ public class ImmutableDictionaryTest {
     writeMorpheme(pos, "イ");
     ByteArrayOutputStream tokenBytes = new ByteArrayOutputStream();
     DataOutputStream tokens = new DataOutputStream(tokenBytes);
-    for (int i = 0; i < 3; i++) CToken.write(tokens, new CToken());
-    CToken a = new CToken();
+    for (int i = 0; i < 3; i++) SenToken.write(tokens, new SenToken());
+    SenToken a = new SenToken();
     a.cost = 7;
     a.length = 1;
-    CToken.write(tokens, a);
-    CToken b = new CToken();
+    SenToken.write(tokens, a);
+    SenToken b = new SenToken();
     b.cost = 9;
     b.length = 2;
     b.partOfSpeechIndex = secondIndex;
-    CToken.write(tokens, b);
+    SenToken.write(tokens, b);
     Path trie = Files.createTempFile("immutable-dictionary", ".trie");
     IntBuffer trieBuffer;
     try {

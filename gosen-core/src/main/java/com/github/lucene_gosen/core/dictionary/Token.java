@@ -34,11 +34,6 @@ public record Token(String surface, int cost, int start, int length,
     this(surface, cost, start, length, morpheme, false);
   }
 
-  public Token(String surface, Node node) {
-    this(surface.substring(node.start, node.start + node.length),
-        node.cost, node.start, node.length, node.morpheme);
-  }
-
   public String getSurface() { return surface; }
   public int getCost() { return cost; }
   public int getStart() { return start; }

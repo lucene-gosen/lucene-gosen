@@ -7,55 +7,58 @@ import static org.junit.Assert.*;
 public class LatticeTest {
   @Test
   public void preservesInsertionOrderAndIndependentPredecessorStates() {
-    Node bos = new Node();
-    bos.prev = new Node();
-    Node eos = new Node();
+    Candidate bos = candidate();
+    Candidate eos = candidate();
     Lattice lattice = new Lattice(3, bos, eos);
     Lattice.Entry beginning = lattice.endingAt(0).get(0);
-    assertSame(bos.prev, beginning.previousNode());
-    Node first = new Node();
-    Node second = new Node();
+    assertSame(bos, beginning.previousCandidate());
+    Candidate first = candidate();
+    Candidate second = candidate();
     Lattice.Entry a = lattice.add(1, first, beginning, 12);
     Lattice.Entry b = lattice.add(1, second, beginning, 12);
     assertEquals(List.of(a, b), lattice.endingAt(1));
-    Node successor = new Node();
+    Candidate successor = candidate();
     Lattice.Entry continued = lattice.add(2, successor, a, 19);
     lattice.add(3, eos, continued, 23);
-    assertEquals(List.of(first, successor), lattice.bestPath());
-    assertEquals(19, successor.cost);
-    assertNull(first.prev);
-    assertNull(first.next);
-    assertNull(first.lnext);
+    assertEquals(List.of(a, continued), lattice.bestPath());
+    assertEquals(19, continued.cost);
+    // Sharing a candidate across paths must not overwrite an earlier path cost.
+    lattice.add(2, successor, b, 99);
+    assertEquals(19, continued.cost);
+    assertSame(successor, continued.node);
   }
 
   @Test
   public void preservesEmptySentenceInitialization() {
-    Lattice lattice = new Lattice(0, new Node(), new Node());
+    Lattice lattice = new Lattice(0, candidate(), candidate());
     assertTrue(lattice.endingAt(0).isEmpty());
     assertTrue(lattice.bestPath().isEmpty());
   }
 
   @Test
   public void connectedEosWithoutMorphemesHasEmptyPath() {
-    Node eos = new Node();
-    Lattice lattice = new Lattice(2, new Node(), eos);
+    Candidate eos = candidate();
+    Lattice lattice = new Lattice(2, candidate(), eos);
     lattice.add(0, eos, lattice.endingAt(0).get(0), 0);
     assertTrue(lattice.bestPath().isEmpty());
   }
   @Test
   public void disconnectedEosWithNullPredecessorHasEmptyPath() {
-    Node eos = new Node();
-    Lattice lattice = new Lattice(2, new Node(), eos);
+    Candidate eos = candidate();
+    Lattice lattice = new Lattice(2, candidate(), eos);
     lattice.add(2, eos, null, 0);
     assertTrue(lattice.bestPath().isEmpty());
   }
 
   @Test
   public void disconnectedEosDiscardsUnattachedIntermediatePath() {
-    Node eos = new Node();
-    Lattice lattice = new Lattice(2, new Node(), eos);
-    Lattice.Entry unattached = lattice.add(1, new Node(), null, 0);
+    Candidate eos = candidate();
+    Lattice lattice = new Lattice(2, candidate(), eos);
+    Lattice.Entry unattached = lattice.add(1, candidate(), null, 0);
     lattice.add(2, eos, unattached, 0);
     assertTrue(lattice.bestPath().isEmpty());
+  }
+  private Candidate candidate() {
+    return new Candidate(null, (short) 0, (short) 0, (short) 0, (short) 0, 0, 0, 0);
   }
 }

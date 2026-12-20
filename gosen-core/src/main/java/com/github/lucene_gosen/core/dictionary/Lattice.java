@@ -28,35 +28,35 @@ import java.util.List;
 /** Per-analysis end-position buckets and explicit best-predecessor states. */
 final class Lattice {
   static final class Entry {
-    final Node node;
+    final Candidate node;
     final Entry previous;
     final int cost;
 
-    Entry(Node node, Entry previous, int cost) {
+    Entry(Candidate node, Entry previous, int cost) {
       this.node = node;
       this.previous = previous;
       this.cost = cost;
     }
 
-    Node previousNode() {
+    Candidate previousCandidate() {
       return previous == null ? null : previous.node;
     }
   }
 
   private final List<List<Entry>> endings;
   private final Entry bos;
-  final Node eos;
+  final Candidate eos;
   private Entry end;
 
-  Lattice(int length, Node bosNode, Node eosNode) {
+  Lattice(int length, Candidate bosCandidate, Candidate eosCandidate) {
     endings = new ArrayList<>(length + 1);
     for (int i = 0; i <= length; i++) {
       endings.add(new ArrayList<>());
     }
     // The dictionary's three-node cost calculation needs the extra BOS context.
-    Entry context = new Entry(bosNode.prev, null, 0);
-    bos = new Entry(bosNode, context, bosNode.cost);
-    eos = eosNode;
+    Entry context = new Entry(bosCandidate, null, 0);
+    bos = new Entry(bosCandidate, context, 0);
+    eos = eosCandidate;
     endings.get(0).add(bos);
     // Preserve the legacy initialization even for an empty sentence.
     endings.get(length).clear();
@@ -66,9 +66,8 @@ final class Lattice {
     return endings.get(position);
   }
 
-  Entry add(int position, Node node, Entry previous, int cost) {
+  Entry add(int position, Candidate node, Entry previous, int cost) {
     Entry entry = new Entry(node, previous, cost);
-    node.cost = cost; // Token exposes the accumulated cost.
     endings.get(position).add(entry);
     if (node == eos) {
       end = entry;
@@ -76,11 +75,11 @@ final class Lattice {
     return entry;
   }
 
-  List<Node> bestPath() {
-    List<Node> path = new ArrayList<>();
+  List<Entry> bestPath() {
+    List<Entry> path = new ArrayList<>();
     Entry entry = end == null ? null : end.previous;
     while (entry != null && entry != bos) {
-      path.add(entry.node);
+      path.add(entry);
       entry = entry.previous;
     }
     // A disconnected EOS never produced a BOS-to-EOS path in the old lattice.

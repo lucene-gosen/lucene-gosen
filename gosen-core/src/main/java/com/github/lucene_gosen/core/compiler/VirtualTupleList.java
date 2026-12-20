@@ -35,7 +35,6 @@ import java.util.List;
 
 import com.github.lucene_gosen.core.util.IOUtils;
 
-import com.github.lucene_gosen.core.dictionary.CToken;
 
 /**
  * A file-mapped list of {@link StringCTokenTuple <code>StringCTokenTuple</code>}s.
@@ -99,13 +98,13 @@ public class VirtualTupleList implements Closeable {
    * serialise and throw away
    *
    * @param string The string
-   * @param ctoken The CToken
+   * @param ctoken The SenToken
    * @throws IOException 
    */
-  public void add(String string, CToken ctoken) throws IOException {
+  public void add(String string, SenToken ctoken) throws IOException {
     int position = outputStream.size();
     
-    CToken.write(outputStream, ctoken);
+    SenToken.write(outputStream, ctoken);
     outputStream.writeShort(string.length());
     outputStream.writeChars(string);
     
@@ -123,7 +122,7 @@ public class VirtualTupleList implements Closeable {
     int position = indices.get(index);
     
     mappedBuffer.position(position);
-    CToken ctoken = new CToken();
+    SenToken ctoken = new SenToken();
     ctoken.read(mappedBuffer);
     short numChars = mappedBuffer.getShort();
     char stringChars[] = new char[numChars];
@@ -137,13 +136,13 @@ public class VirtualTupleList implements Closeable {
   
   /**
    * Retrieves only the String portion of a list entry. Used in sorting
-   * (where the CToken is not relevant)
+   * (where the SenToken is not relevant)
    *
    * @param position The file position of the list entry
    * @return The entry's String component
    */
   private String getString(int position) {
-    mappedBuffer.position((int) (position + CToken.SIZE));
+    mappedBuffer.position((int) (position + SenToken.SIZE));
     short numChars = mappedBuffer.getShort();
     char stringChars[] = new char[numChars];
     for (int i = 0; i < numChars; i++) {

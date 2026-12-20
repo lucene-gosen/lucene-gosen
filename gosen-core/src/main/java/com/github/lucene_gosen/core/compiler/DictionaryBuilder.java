@@ -39,7 +39,6 @@ import java.util.Vector;
 
 import com.github.lucene_gosen.core.util.IOUtils;
 
-import com.github.lucene_gosen.core.dictionary.CToken;
 import com.github.lucene_gosen.core.dictionary.DictionaryUtil;
 import com.github.lucene_gosen.core.trie.TrieBuilder;
 import com.github.lucene_gosen.core.util.CSVData;
@@ -199,7 +198,7 @@ public class DictionaryBuilder {
    * @param bosPartOfSpeech The beginning-of-string part-of-speech code
    * @param eosPartOfSpeech The end-of-string part-of-speech code 
    * @param unknownPartOfSpeech  The beginning-of-string part-of-speech code
-   * @param dictionaryList Populated by this method with the String/CToken tuples that will be used to create the Token file
+   * @param dictionaryList Populated by this method with the String/SenToken tuples that will be used to create the Token file
    * @param standardCTokens Populated by this method with the three standard CTokens ("bos", "eos" and "unknown")
    *
    * @throws IOException 
@@ -215,7 +214,7 @@ public class DictionaryBuilder {
                                           String eosPartOfSpeech,
                                           String unknownPartOfSpeech,
                                           VirtualTupleList dictionaryList,
-                                          CToken[] standardCTokens) throws IOException {
+                                          SenToken[] standardCTokens) throws IOException {
 
     CSVData key_b = new CSVData();
     CSVData pos_b = new CSVData();
@@ -259,7 +258,7 @@ public class DictionaryBuilder {
               pos_b.append(csvValues[i]);
             }
 
-            CToken ctoken = new CToken();
+            SenToken ctoken = new SenToken();
 
             ctoken.rcAttr2 = (short) matrixBuilders[0].getDicId(key_b.toString());
             ctoken.rcAttr1 = (short) matrixBuilders[1].getDicId(key_b.toString());
@@ -403,19 +402,19 @@ public class DictionaryBuilder {
 
         dictionaryList.sort();
 
-        CToken bosCToken = new CToken();
+        SenToken bosCToken = new SenToken();
         bosCToken.rcAttr2 = (short) matrixBuilders[0].getDicId(bosPartOfSpeech);
         bosCToken.rcAttr1 = (short) matrixBuilders[1].getDicId(bosPartOfSpeech);
         bosCToken.lcAttr = (short) matrixBuilders[2].getDicId(bosPartOfSpeech);
         standardCTokens[0] = bosCToken;
 
-        CToken eosCToken = new CToken();
+        SenToken eosCToken = new SenToken();
         eosCToken.rcAttr2 = (short) matrixBuilders[0].getDicId(eosPartOfSpeech);
         eosCToken.rcAttr1 = (short) matrixBuilders[1].getDicId(eosPartOfSpeech);
         eosCToken.lcAttr = (short) matrixBuilders[2].getDicId(eosPartOfSpeech);
         standardCTokens[1] = eosCToken;
 
-        CToken unknownCToken = new CToken();
+        SenToken unknownCToken = new SenToken();
         unknownCToken.rcAttr2 = (short) matrixBuilders[0].getDicId(unknownPartOfSpeech);
         unknownCToken.rcAttr1 = (short) matrixBuilders[1].getDicId(unknownPartOfSpeech);
         unknownCToken.lcAttr = (short) matrixBuilders[2].getDicId(unknownPartOfSpeech);
@@ -554,13 +553,13 @@ public class DictionaryBuilder {
    * 
    * @param tokenDataFilename The filename for the token data file 
    * @param standardCTokens The beginning-of-string, end-of-string, and unknown-morpheme CTokens  
-   * @param tupleList The (String,CToken) tuples
+   * @param tupleList The (String,SenToken) tuples
    *
    * @return The Trie precursor data
    * @throws IOException 
    */
   private TrieData createTokenFile(String tokenDataFilename,
-                                   CToken[] standardCTokens,
+                                   SenToken[] standardCTokens,
                                    VirtualTupleList tupleList) throws IOException {
     
     TrieData trieData = new TrieData();
@@ -582,9 +581,9 @@ public class DictionaryBuilder {
       out = new DataOutputStream(bos);
 
       // Write beginning-of-string, end-of-string, unknown-morpheme tokens
-      CToken.write(out, standardCTokens[0]);
-      CToken.write(out, standardCTokens[1]);
-      CToken.write(out, standardCTokens[2]);
+      SenToken.write(out, standardCTokens[0]);
+      SenToken.write(out, standardCTokens[1]);
+      SenToken.write(out, standardCTokens[2]);
 
       // Write token data
       for (int i = 0; i < trieData.keys.length; i++) {
@@ -600,7 +599,7 @@ public class DictionaryBuilder {
           bsize++;
         }
         prev = tuple.key;
-        CToken.write(out, tuple.value);
+        SenToken.write(out, tuple.value);
       }
       out.flush();
 
@@ -673,7 +672,7 @@ public class DictionaryBuilder {
 
     try {
       dictionaryList = new VirtualTupleList();
-      CToken[] standardCTokens = new CToken[3];
+      SenToken[] standardCTokens = new SenToken[3];
 
       createPartOfSpeechDataFile(
           dictionaryCSVFilenames,
