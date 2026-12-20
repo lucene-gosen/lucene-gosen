@@ -139,4 +139,26 @@ public class CompositeTokenFilterTest {
     
     compareTokens (testTokens, tokens);
   }
+
+  @Test
+  public void mergePreservesLegacyBasicFormExpansionWithoutMutatingInputs() throws IOException {
+    Token first = new Token("a", 7, 3, 1,
+        new Morpheme("merge", "*", "*", "*", List.of("A"), List.of("A"), null), true);
+    Token second = new Token("b", 11, 4, 1,
+        new Morpheme("merge", "*", "*", "base", List.of("B"), List.of("B"), null));
+    CompositeTokenFilter filter = new CompositeTokenFilter();
+    filter.readRules(new BufferedReader(new StringReader("merged merge")));
+    List<Token> result = filter.postProcess(List.of(first, second));
+    assertEquals(1, result.size());
+    Token merged = result.get(0);
+    assertEquals("ab", merged.getSurface());
+    assertEquals("abbase", merged.getMorpheme().getBasicForm());
+    assertEquals(18, merged.getCost());
+    assertEquals(3, merged.getStart());
+    assertEquals(2, merged.getLength());
+    assertTrue(merged.isSentenceStart());
+    assertEquals("a", first.getSurface());
+    assertEquals("*", first.getMorpheme().getBasicForm());
+    assertEquals(7, first.getCost());
+  }
 }

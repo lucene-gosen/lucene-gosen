@@ -113,9 +113,7 @@ public class CompoundWordFilter implements StreamFilter {
       while (st.hasMoreTokens()) {
         
         String termInfo = st.nextToken();
-        Token newToken = new Token();
         String surface = getField(termInfo, 0);
-        newToken.setSurface(surface);
         
         StringBuffer partOfSpeech = new StringBuffer(getField(termInfo, 2));
         
@@ -134,7 +132,6 @@ public class CompoundWordFilter implements StreamFilter {
           partOfSpeech.append("-").append(tmp);
         }
         
-        newToken.setCost(token.getCost());
         
         final String additionalInformation;
         if (getField(termInfo, 11).equals("-")) {
@@ -149,9 +146,7 @@ public class CompoundWordFilter implements StreamFilter {
             new String[] { getField(termInfo, 9) },
             new String[] { getField(termInfo, 10) },
             additionalInformation);
-        newToken.setMorpheme(newMorpheme);        
-        newToken.setLength(surface.length());
-        newToken.setStart(start);
+        Token newToken = new Token(surface, token.getCost(), start, surface.length(), newMorpheme);
         start += surface.length();
         
         newTokens.add(newToken);

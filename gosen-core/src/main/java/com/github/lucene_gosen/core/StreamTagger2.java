@@ -196,8 +196,7 @@ public final class StreamTagger2 {
       if (tokens != null && !tokens.isEmpty()) {
         for (int i = 0; i < tokens.size(); i++) {
           Token token = tokens.get(i);
-          token.setSentenceStart(i == 0);
-          token.setStart(token.getStart() + start + offset);
+          tokens.set(i, token.at(token.getStart() + start + offset, i == 0));
         }
         index = 0;
         return true;

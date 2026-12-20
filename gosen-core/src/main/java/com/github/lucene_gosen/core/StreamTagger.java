@@ -136,8 +136,7 @@ public class StreamTagger {
       if (tokens != null) {
         for (int n = 0; n < tokens.size(); n++) {
           Token token = tokens.get(n);
-          token.setSentenceStart(n == 0);
-          token.setStart(token.getStart() + lastReadOffset);
+          tokens.set(n, token.at(token.getStart() + lastReadOffset, n == 0));
         }
       }
       lastReadOffset += i;
@@ -174,8 +173,7 @@ public class StreamTagger {
       if (tokens != null) {
         for (int n = 0; n < tokens.size(); n++) {
           Token token = tokens.get(n);
-          token.setSentenceStart(n == 0);
-          token.setStart(token.getStart() + lastReadOffset);
+          tokens.set(n, token.at(token.getStart() + lastReadOffset, n == 0));
         }
       }
       this.lastReadOffset += i;
