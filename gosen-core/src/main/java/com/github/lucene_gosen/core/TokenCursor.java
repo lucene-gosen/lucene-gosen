@@ -38,12 +38,12 @@ public final class TokenCursor {
   private static final int IOBUFFER = 4096;
   private final char buffer[] = new char[IOBUFFER];
   /** true length of text in the buffer */
-  private int length = 0; 
+  private int length = 0;
   /** length in buffer that can be evaluated safely, up to a safe end point */
-  private int usableLength = 0; 
+  private int usableLength = 0;
   /** accumulated offset of previous buffers for this reader, for offsetAtt */
   private int offset = 0;
-  
+
   private final TextTokenizer tagger;
   private Reader input;
   private final BreakIterator breaker = BreakIterator.getSentenceInstance(Locale.JAPANESE); /* tokenizes a char[] of text */
@@ -71,7 +71,7 @@ public final class TokenCursor {
     }
     return tokens.get(index++);
   }
-  
+
   public void reset() throws IOException {
     iterator.setText(buffer, 0, 0);
     breaker.setText(iterator);
@@ -83,31 +83,31 @@ public final class TokenCursor {
     this.input = input;
     reset();
   }
-  
+
   public int end() throws IOException {
     return (length < 0) ? offset : offset + length;
-  }  
+  }
 
   /*
-   * This tokenizes text based upon the longest matching rule, and because of 
+   * This tokenizes text based upon the longest matching rule, and because of
    * this, isn't friendly to a Reader.
-   * 
+   *
    * Text is read from the input stream in 4kB chunks. Within a 4kB chunk of
-   * text, the last unambiguous break point is found. Any remaining characters 
-   * represent possible partial sentences, so are appended to the front of the 
+   * text, the last unambiguous break point is found. Any remaining characters
+   * represent possible partial sentences, so are appended to the front of the
    * next chunk.
-   * 
+   *
    * There is the possibility that there are no unambiguous break points within
    * an entire 4kB chunk of text (binary data). So there is a maximum word limit
    * of 4kB since it will not try to grow the buffer in this case.
-   * 
+   *
    * Note: this is much more sophisticated than StreamTagger, which will just
    * truncate on its 256 char buffer!
    */
 
   /**
    * Returns the last unambiguous break position in the text.
-   * 
+   *
    * @return position of character, or -1 if one does not exist
    */
   private int findSafeEnd() {
@@ -116,7 +116,7 @@ public final class TokenCursor {
         return i + 1;
     return -1;
   }
-  
+
   private boolean isSafeEnd(char ch) {
     switch(ch) {
       case 0x000D:
@@ -133,7 +133,7 @@ public final class TokenCursor {
   /**
    * Refill the buffer, accumulating the offset and setting usableLength to the
    * last unambiguous break position
-   * 
+   *
    * @throws IOException
    */
   private void refill() throws IOException {
@@ -157,11 +157,11 @@ public final class TokenCursor {
     iterator.setText(buffer, 0, Math.max(0, usableLength));
     breaker.setText(iterator);
   }
-  
+
 
   private static int read(Reader input, char[] buffer, int offset, int length) throws IOException {
     assert length >= 0 : "length must not be negative: " + length;
- 
+
     int remaining = length;
     while ( remaining > 0 ) {
       int location = length - remaining;
