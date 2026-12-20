@@ -21,6 +21,7 @@
 package com.github.lucene_gosen.core;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import com.github.lucene_gosen.core.dictionary.Token;
@@ -35,22 +36,35 @@ public class StringTagger extends TextTokenizer {
   public StringTagger(Tokenizer tokenizer) { super(tokenizer); }
 
   public List<Token> analyze(String surface, List<Token> reuse) throws IOException {
-    return super.tokenize(surface.toCharArray(), reuse);
+    return super.tokenizeChecked(surface.toCharArray(), reuse);
   }
 
   public List<Token> analyze(char[] surface, List<Token> reuse) throws IOException {
-    return super.tokenize(surface, reuse);
+    return super.tokenizeChecked(surface, reuse);
   }
 
   /** Keep legacy analyze overrides as the facade's extension point. */
   @Override
-  public List<Token> tokenize(CharSequence surface, List<Token> reuse) throws IOException {
-    return analyze(surface.toString(), reuse);
+  public List<Token> tokenize(CharSequence surface, List<Token> reuse) {
+    try {
+      return analyze(surface.toString(), reuse);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 
   @Override
-  public List<Token> tokenize(char[] surface, List<Token> reuse) throws IOException {
-    return analyze(surface, reuse);
+  public List<Token> tokenize(char[] surface, List<Token> reuse) {
+    try {
+      return analyze(surface, reuse);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  @Override
+  List<Token> tokenizeForCursor(CharSequence surface, List<Token> reuse) throws IOException {
+    return analyze(surface.toString(), reuse);
   }
 
   /** @deprecated use tokenize(CharSequence) for an owned snapshot. */

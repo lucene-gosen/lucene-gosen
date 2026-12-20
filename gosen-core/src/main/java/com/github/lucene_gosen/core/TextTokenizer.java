@@ -22,6 +22,7 @@ package com.github.lucene_gosen.core;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,7 +35,9 @@ import com.github.lucene_gosen.core.filter.StreamFilter;
 /**
  * Core tokenization API for text and Reader input, independent of Lucene.
  * Results and their Morpheme data are immutable. Instances and their cursors
- * are stateful and must not be used concurrently.
+ * are stateful and must not be used concurrently. In-memory overloads wrap
+ * IOException from a custom Tokenizer in UncheckedIOException; Reader cursors
+ * propagate checked IOException from their Reader or legacy analyze overrides.
  */
 public class TextTokenizer {
   private final Viterbi viterbi;
@@ -48,27 +51,42 @@ public class TextTokenizer {
   public void removeFilters() { filters.clear(); }
 
   /** Returns an owned, unmodifiable snapshot of the best token sequence. */
-  public List<Token> tokenize(CharSequence text) throws IOException {
+  public List<Token> tokenize(CharSequence text) {
     return List.copyOf(tokenize(text, new ArrayList<>()));
   }
 
   /**
    * Reuses the supplied mutable list. A post-processing filter may return a
-   * different list, so callers must use the returned value.
+   * different list (including an unmodifiable list), so callers must use the
+   * returned value. A null filter result is treated as an empty list.
    */
-  public List<Token> tokenize(CharSequence text, List<Token> reuse) throws IOException {
+  public List<Token> tokenize(CharSequence text, List<Token> reuse) {
     return tokenize(text.toString().toCharArray(), reuse);
   }
 
   /** Same list-ownership contract as tokenize(CharSequence, List). */
-  public List<Token> tokenize(char[] text, List<Token> reuse) throws IOException {
+  public List<Token> tokenize(char[] text, List<Token> reuse) {
+    try {
+      return tokenizeChecked(text, reuse);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  final List<Token> tokenizeChecked(char[] text, List<Token> reuse) throws IOException {
     Sentence sentence = new Sentence(text);
     for (StreamFilter filter : filters) filter.preProcess(sentence);
     List<Token> tokens = viterbi.getBestTokens(sentence, reuse);
     for (int i = filters.size() - 1; i >= 0; i--) {
       tokens = filters.get(i).postProcess(tokens);
+      if (tokens == null) tokens = List.of();
     }
     return tokens;
+  }
+
+  // Compatibility hook for legacy analyze overrides that can throw IOException.
+  List<Token> tokenizeForCursor(CharSequence text, List<Token> reuse) throws IOException {
+    return tokenize(text, reuse);
   }
 
   /**

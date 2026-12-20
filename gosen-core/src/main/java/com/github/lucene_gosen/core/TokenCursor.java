@@ -48,7 +48,8 @@ public final class TokenCursor {
   private Reader input;
   private final BreakIterator breaker = BreakIterator.getSentenceInstance(Locale.JAPANESE); /* tokenizes a char[] of text */
   private final CharArrayIterator iterator = new CharArrayIterator();
-  private List<Token> tokens = new ArrayList<Token>();
+  private final List<Token> tokens = new ArrayList<>();
+  private final List<Token> scratch = new ArrayList<>();
   private int index = 0;
 
   /**
@@ -77,6 +78,7 @@ public final class TokenCursor {
     breaker.setText(iterator);
     length = usableLength = offset = index = 0;
     tokens.clear();
+    scratch.clear();
   }
 
   public void reset(Reader input) throws IOException {
@@ -192,12 +194,13 @@ public final class TokenCursor {
         return false; // BreakIterator exhausted
 
       String text = new String(buffer, start, end - start);
-      tokens = tagger.tokenize(text, tokens);
+      List<Token> analyzed = tagger.tokenizeForCursor(text, scratch);
+      tokens.clear();
 
-      if (tokens != null && !tokens.isEmpty()) {
-        for (int i = 0; i < tokens.size(); i++) {
-          Token token = tokens.get(i);
-          tokens.set(i, token.at(token.getStart() + start + offset, i == 0));
+      if (analyzed != null && !analyzed.isEmpty()) {
+        for (int i = 0; i < analyzed.size(); i++) {
+          Token token = analyzed.get(i);
+          tokens.add(token.at(token.getStart() + start + offset, i == 0));
         }
         index = 0;
         return true;

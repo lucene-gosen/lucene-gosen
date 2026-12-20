@@ -30,16 +30,14 @@ import com.github.lucene_gosen.core.filter.StreamFilter;
 
 /**
  * Legacy 256-character Reader policy. Prefer TextTokenizer.tokenize(Reader).
- * @deprecated retained for its distinct segmentation and empty-buffer behavior.
- * Tokenizes text read from a {@link java.io.Reader <code>java.io.Reader</code>}
- * 
- * <p>See examples.StreamTaggerDemo in the Sen source for an example of how to
- * use this class
+ * Tokenizes text read from a {@link java.io.Reader}
  * 
  * <p><b>Thread Safety</b>: Objects of this class are <b>NOT</b> thread safe and
  * should not be accessed simultaneously by multiple threads. Note that creating
  * additional instances using {@link SenFactory} is relatively cheap in both
  * memory and time
+ *
+ * @deprecated retained for its distinct segmentation and empty-buffer behavior.
  * 
  */
 @Deprecated
@@ -157,6 +155,7 @@ public class StreamTagger {
       if (count == -1) return false;
       tokens = stringTagger.analyze(new String(buffer, 0, count), new ArrayList<>());
     } while (tokens == null || (skipEmpty && tokens.isEmpty()));
+    tokens = new ArrayList<>(tokens);
     currentTokenIndex = 0;
     for (int n = 0; n < tokens.size(); n++) {
       Token token = tokens.get(n);

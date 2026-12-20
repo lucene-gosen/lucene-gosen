@@ -50,7 +50,8 @@ public interface StreamFilter {
    * replacements and return the selected list rather than mutating tokens.
    * 
    * @param tokens The analysed tokens
-   * @return The post-processed tokens
+   * @return The post-processed tokens, possibly an unmodifiable replacement list;
+   *     null is treated as an empty list before the next filter is applied
    */
   public List<Token> postProcess(List<Token> tokens);
 }

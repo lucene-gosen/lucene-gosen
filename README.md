@@ -126,6 +126,12 @@ analysis and cursor resets. Use constructors or `at(start, sentenceStart)` to
 create replacement values instead of setters. Overloads taking a reuse list
 still return the list selected by the filter chain; use the returned value.
 
+`StreamFilter.postProcess` may return an unmodifiable replacement list. A null
+result is treated as an empty list before the next filter is applied. In-memory
+`TextTokenizer` overloads do not declare checked `IOException`; I/O failures from
+custom `Tokenizer` implementations are wrapped in `UncheckedIOException`. Reader
+cursors and legacy `StringTagger.analyze` retain checked `IOException` propagation.
+
 `TokenCursor`, used directly by the Lucene adapter, retains Unicode sentence
 boundaries, the 4096-character buffer, and `next`, `reset`, and `end`.
 `StringTagger` and `StreamTagger2` are deprecated compatibility facades.
