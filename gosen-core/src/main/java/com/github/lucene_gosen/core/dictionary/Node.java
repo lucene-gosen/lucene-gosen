@@ -22,7 +22,9 @@
 package com.github.lucene_gosen.core.dictionary;
 
 /**
- * A node within the {@link Viterbi} cost lattice
+ * A morpheme candidate used by {@link Viterbi}. The lattice owns connection
+ * states separately; the legacy public links remain for compatibility.
+ * Tokenizer lookup results still use {@link #rnext}.
  */
 final public class Node implements Cloneable {
   
@@ -42,18 +44,20 @@ final public class Node implements Cloneable {
   }
   
   /**
-   * The previous node on the best path through the <code>Node</code> lattice
+   * Legacy compatibility link; Viterbi does not populate it.
+   * Only {@link Tokenizer#getBOSNode()} sets this link for the three-node
+   * BOS connection context.
    */
   public Node prev;
   
   /**
-   * The next node on the best path through the <code>Node</code> lattice
+   * Legacy compatibility link; Viterbi does not populate it.
+   * Do not use it to traverse the analysis result.
    */
   public Node next;
   
   /**
-   * The next <code>Node</code> returned for the same ending position
-   * within the sentence by the <code>Dictionary</code>
+   * Unused legacy compatibility link; Viterbi does not populate it.
    */
   public Node lnext;
   
@@ -87,16 +91,15 @@ final public class Node implements Cloneable {
   public int span;
   
   /**
-   * The cost of the best path through this <code>Node</code>, comprising
-   * <code>this.prev</code>, this <code>Node</code>, and
-   * <code>this.next</code>. Lower cost is more likely, higher cost less
-   * likely
+   * The accumulated path cost exposed by the Token for this candidate.
+   * The lattice stores predecessor state separately from the legacy links.
+   * Lower cost is more likely, higher cost less likely.
    */
   public int cost; 
   
   @Override
   public Node clone() {
-    // Nodes form a lattice, and must be copied shallowly
+    // Copy candidate values while sharing morpheme data and legacy link references.
     try {
       return (Node) super.clone();
     } catch (CloneNotSupportedException e) {
