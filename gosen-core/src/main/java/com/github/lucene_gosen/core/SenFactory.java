@@ -37,7 +37,7 @@ import com.github.lucene_gosen.core.dictionary.Viterbi;
 import com.github.lucene_gosen.core.tokenizers.ja.JapaneseTokenizer;
 
 /**
- * A factory to manage creation of {@link Viterbi}, {@link StringTagger}, and
+ * A factory to manage creation of {@link Viterbi}, {@link TextTokenizer}, {@link StringTagger}, and
  * {@link ReadingProcessor} objects<br><br>
  * 
  * <b>Thread Safety:</b> This class and all its public methods are thread safe.
@@ -215,11 +215,24 @@ public class SenFactory {
    * @param dictionaryDir a directory of dictionary
    * @param tokenizeUnknownKatakana
    * @return A StringTagger
-     */
+   * @deprecated use getTextTokenizer instead.
+   */
+  @Deprecated
   public static StringTagger getStringTagger(String dictionaryDir, boolean tokenizeUnknownKatakana) {
     return new StringTagger(getTokenizer(dictionaryDir, tokenizeUnknownKatakana));
   }
   
+  /**
+   * Creates the core text/Reader tokenizer with the existing dictionary loader.
+   * @param dictionaryDir dictionary directory; null or empty loads the default
+   *     dictionary from the classpath
+   * @param tokenizeUnknownKatakana whether to group unknown katakana characters into one token
+   * @return a new stateful TextTokenizer
+   */
+  public static TextTokenizer getTextTokenizer(String dictionaryDir, boolean tokenizeUnknownKatakana) {
+    return new TextTokenizer(getTokenizer(dictionaryDir, tokenizeUnknownKatakana));
+  }
+
   /**
    * Creates a ReadingProcessor from the given configuration
    *

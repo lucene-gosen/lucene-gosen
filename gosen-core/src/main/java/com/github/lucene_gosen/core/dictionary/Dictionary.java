@@ -21,6 +21,7 @@
 
 package com.github.lucene_gosen.core.dictionary;
 
+import com.github.lucene_gosen.core.compiler.SenToken;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
@@ -58,49 +59,29 @@ public class Dictionary {
   /** Size of the third extent of the connection cost matrix */
   private final int connectionSize3;
   
-  /** A CToken representing a beginning-of-string */
-  private final CToken bosToken;
-  
-  /** A CToken representing an end-of-string */
-  private final CToken eosToken;
-  
-  /** A CToken representing an unknown morpheme */
-  private final CToken unknownToken;
-  
+  private final Candidate bosToken;
+  private final Candidate eosToken;
+  private final Candidate unknownToken;
+
   private final String[] posIndex;
   private final String[] conjTypeIndex;
   private final String[] conjFormIndex;
 
-  /**
-   * Gets a unique beginning-of-string {@link CToken <code>CToken</code>}. The {@link CToken <code>CToken</code>} returned by this method is
-   * freshly cloned and not an alias of any other {@link CToken <code>CToken</code>}
-   *
-   * @return A beginning-of-string CToken
-   */
-  public CToken getBOSToken() {
-    return bosToken.clone();
+  /** Immutable BOS connection metadata; no linguistic data is decoded. */
+  public Candidate getBOSToken() { return bosToken; }
+  /** Immutable EOS connection metadata; no linguistic data is decoded. */
+  public Candidate getEOSToken() { return eosToken; }
+  /** Immutable unknown-word connection metadata. */
+  public Candidate getUnknownToken() { return unknownToken; }
+
+  private Candidate readEntry(ByteBuffer buffer, boolean decode) {
+    SenToken token = new SenToken();
+    token.read(buffer);
+    return new Candidate(decode ? readMorpheme(token.partOfSpeechIndex) : null,
+        token.rcAttr2, token.rcAttr1, token.lcAttr, token.cost,
+        0, token.length, token.length);
   }
-  
-  /**
-   * Gets a unique end-of-string {@link CToken <code>CToken</code>}. The {@link CToken <code>CToken</code>} returned by this method is
-   * freshly cloned and not an alias of any other {@link CToken <code>CToken</code>}
-   *
-   * @return An end-of-string CToken
-   */
-  public CToken getEOSToken() {
-    return eosToken.clone();
-  }
-  
-  /**
-   * Gets a unique unknown-morpheme {@link CToken <code>CToken</code>}. The {@link CToken <code>CToken</code>} returned by this method is
-   * freshly cloned and not an alias of any other {@link CToken <code>CToken</code>}
-   *
-   * @return A unknown-morpheme CToken
-   */
-  public CToken getUnknownToken() {
-    return unknownToken.clone();
-  }
-  
+
   /** Decodes an entry with a cursor owned by this call. */
   Morpheme readMorpheme(int partOfSpeechIndex) {
     ByteBuffer buffer = partOfSpeechInfoBuffer.duplicate().order(partOfSpeechInfoBuffer.order());
@@ -148,57 +129,33 @@ public class Dictionary {
         basicForm, readings, pronunciations, null);
   }
 
-  /**
-   * Retrieves the cost between three Nodes from the connection cost matrix
-   * 
-   * @param lNode2 The first Node
-   * @param lNode The second Node
-   * @param rNode The third Node
-   * @return The connection cost
-   */
-  public int getCost(Node lNode2, Node lNode, Node rNode) {
-    final int position = connectionSize3 * (connectionSize2 * lNode2.rcAttr2 + lNode.rcAttr1) + rNode.lcAttr;
-    return connectionCostBuffer.get(position) + rNode.dictionaryCost;
+  /** Connection matrix cost plus the right candidate's dictionary cost. */
+  public int getCost(Candidate previous, Candidate left, Candidate right) {
+    final int position = connectionSize3 * (connectionSize2 * previous.rcAttr2()
+        + left.rcAttr1()) + right.lcAttr();
+    return connectionCostBuffer.get(position) + right.dictionaryCost();
   }
-  
+
   /**
-   * Searches for possible morphemes starting at the current position of a
-   * CharIterator. The iterator is advanced by the length of the longest
-   * matching morpheme 
-   *
-   * @param iterator The iterator to search from 
-   * @return Call-owned tokens, followed by a token with terminator set to true
+   * Fully decoded, immutable matches in trie order. Advances the iterator by
+   * the longest match. No storage pointers or sentinel entries escape.
    */
-  public CToken[] commonPrefixSearch(CharIterator iterator) {
-    int size = 0;
+  public List<Candidate> commonPrefixSearch(CharIterator iterator) {
     int[] trieSearchResults = new int[256];
     ByteBuffer buffer = tokenBuffer.duplicate().order(tokenBuffer.order());
-    
     int n = TrieSearcher.commonPrefixSearch(trieBuffer, iterator, trieSearchResults);
     int total = 0;
     for (int i = 0; i < n; i++) total += trieSearchResults[i] & 0xff;
-    CToken[] results = new CToken[total + 1];
-
+    List<Candidate> results = new ArrayList<>(total);
     for (int i = 0; i < n; i++) {
       int k = trieSearchResults[i] & 0xff;
       int p = trieSearchResults[i] >> 8;
-    
-      buffer.position((int) ((p + 3) * CToken.SIZE));
-    
-      for (int j = 0; j < k; j++) {
-        CToken token = new CToken();
-        token.read(buffer);
-        results[size++] = token;
-      }
+      buffer.position((int) ((p + 3) * SenToken.SIZE));
+      for (int j = 0; j < k; j++) results.add(readEntry(buffer, true));
     }
-    
-    // Null terminate
-    results[size] = new CToken();
-    results[size].terminator = true;
-    
-    return results;
+    return List.copyOf(results);
   }
-  
+
   /**
    * Creates a thread-safe dictionary from each buffer's current position to its
    * limit. All dictionary offsets are relative to these positions. Input buffer
@@ -227,13 +184,10 @@ public class Dictionary {
     // Map token file
     this.tokenBuffer = tokenBuffer.slice().asReadOnlyBuffer().order(tokenBuffer.order());
     ByteBuffer tokens = this.tokenBuffer.duplicate().order(this.tokenBuffer.order());
-    this.bosToken = new CToken();
-    this.bosToken.read(tokens);
-    this.eosToken = new CToken();
-    this.eosToken.read(tokens);
-    this.unknownToken = new CToken();
-    this.unknownToken.read(tokens);
-    
+    this.bosToken = readEntry(tokens, false);
+    this.eosToken = readEntry(tokens, false);
+    this.unknownToken = readEntry(tokens, false);
+
     // Map double array trie dictionary
     this.trieBuffer = trieBuffer.slice().asReadOnlyBuffer();
     

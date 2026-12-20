@@ -36,21 +36,10 @@ public abstract class Tokenizer {
    */
   protected final Dictionary dictionary;
   
-  /**
-   * A {@link CToken} representing an unknown morpheme
-   */
-  protected final CToken unknownCToken;
-  
-  /**
-   * A {@link Node} representing a beginning-of-string
-   */
-  protected final Node bosNode;
-  
-  /**
-   * A {@link Node} representing an end-of-string
-   */
-  protected final Node eosNode;
-  
+  protected final Candidate unknownCandidate;
+  protected final Candidate bosCandidate;
+  protected final Candidate eosCandidate;
+
   /**
    * The part-of-speech code to use for unknown tokens
    */
@@ -75,69 +64,22 @@ public abstract class Tokenizer {
     return dictionary;
   }
   
-  /**
-   * Creates a unique beginning-of-string {@link Node}. The {@link Node}
-   * returned by this method is freshly cloned and not an alias of any
-   * other {@link Node}
-   *
-   * @return A beginning-of-string {@link Node}
-   */
-  public Node getBOSNode() {
-    Node bosNode = this.bosNode.clone();
-    bosNode.prev = this.bosNode.clone(); // why does it clone its prev pointer also?
-    return bosNode;
+  /** Immutable BOS metadata, also used for the extra three-node context. */
+  public Candidate getBOSCandidate() { return bosCandidate; }
+
+  public Candidate getEOSCandidate() { return eosCandidate; }
+
+  public Candidate getUnknownCandidate(char[] surface, int start, int length, int span) {
+    return unknownCandidate.at(start, length, span);
   }
-  
+
   /**
-   * Creates a unique end-of-string {@link Node}. The {@link Node} returned by
-   * this method is freshly cloned and not an alias of any other {@link Node}
-   *
-   * @return An end-of-string Node
+   * Returns candidates in priority order. Implementations must preserve this
+   * order because equal-cost path selection depends on it.
    */
-  public Node getEOSNode() {
-    return eosNode.clone();
-  }
-  
-  /**
-   * Creates an "unknown morpheme" {@link Node} with the specified
-   * characteristics.  The {@link Node} returned by this method is freshly
-   * cloned and not an alias of any other {@link Node}
-   *
-   * @param surface The underlying surface of which the {@link Node} is part
-   * @param start The index of the first character of the surface within the
-   *              {@link Node}
-   * @param length The length of the {@link Node}
-   * @param span The span of the {@link Node}
-   * @return The new "unknown morpheme" {@link Node}
-   */
-  public Node getUnknownNode(char[] surface, int start, int length, int span) {
-    Node unknownNode = new Node();
-    
-    unknownNode.setCToken(unknownCToken);
-    unknownNode.start = start;
-    unknownNode.length = length;
-    unknownNode.span = span;
-    unknownNode.morpheme = unknownMorpheme;
-    
-    return unknownNode;
-  }
-  
-  private final Morpheme unknownMorpheme;
-  
-  /**
-   * Searches for possible morphemes from the given SentenceIterator. The
-   * {@link Node} that is returned links through
-   * <code>Node.rnext</code> to a list of matches which may be of varying
-   * lengths  
-   *
-   * @param iterator The iterator to search from
-   * @param surface The underlying character surface
-   * @return The head of a chain of {@link Node}s representing the possible
-   *         morphemes beginning at the given index
-   * @throws IOException
-   */
-  public abstract Node lookup(SentenceIterator iterator, char[] surface) throws IOException;
-  
+  public abstract java.util.List<Candidate> lookup(SentenceIterator iterator, char[] surface)
+      throws IOException;
+
   /**
    * Constructs a new {@link Tokenizer} that uses the specified
    * {@link Dictionary} to find possible morphemes within a given string
@@ -151,16 +93,12 @@ public abstract class Tokenizer {
     this.dictionary = dictionary;
     this.unknownPartOfSpeechDescription = unknownPartOfSpeechDescription;
     
-    this.bosNode = new Node();
-    this.bosNode.setCToken(this.dictionary.getBOSToken());
-    
-    this.eosNode = new Node();
-    this.eosNode.setCToken(this.dictionary.getEOSToken());
-    
-    this.unknownCToken = this.dictionary.getUnknownToken();
-    this.unknownCToken.cost = 30000;
-    
-    this.unknownMorpheme = new Morpheme(unknownPartOfSpeechDescription, null, null, "*", new String[0], new String[0], null);
+    this.bosCandidate = dictionary.getBOSToken().at(0, 0, 0);
+    this.eosCandidate = dictionary.getEOSToken().at(0, 0, 0);
+    Morpheme unknownMorpheme = new Morpheme(unknownPartOfSpeechDescription,
+        null, null, "*", new String[0], new String[0], null);
+    this.unknownCandidate = dictionary.getUnknownToken()
+        .withDictionaryCost((short) 30000).withMorpheme(unknownMorpheme);
 
     this.tokenizeUnknownKatakana = tokenizeUnknownKatakana;
   }

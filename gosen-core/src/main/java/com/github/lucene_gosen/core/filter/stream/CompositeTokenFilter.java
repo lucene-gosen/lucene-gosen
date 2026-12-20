@@ -173,15 +173,14 @@ public class CompositeTokenFilter implements StreamFilter {
    * @param token2 The second token
    * @param newPartOfSpeech The part-of-speech code to use for the combined token
    */
-  private void merge(Token token1, Token token2, String newPartOfSpeech) {
+  private Token merge(Token token1, Token token2, String newPartOfSpeech) {
     
     if (token1 == null) {
-      return;
+      return null;
     }
     
-    token1.setCost(token1.getCost() + token2.getCost());
-    token1.setLength(token1.getLength() + token2.getLength());
-    token1.setSurface(token1.getSurface() + token2.getSurface());
+    // Legacy basic-form expansion observes the already concatenated surface.
+    String mergedSurface = token1.getSurface() + token2.getSurface();
     String basicForm1 = token1.getMorpheme().getBasicForm();
     String basicForm2 = token2.getMorpheme().getBasicForm();
     
@@ -190,7 +189,7 @@ public class CompositeTokenFilter implements StreamFilter {
       mergedBasicForm = "*";
     } else {
       mergedBasicForm = 
-          (basicForm1.equals("*") ? token1.getSurface() : basicForm1) + 
+          (basicForm1.equals("*") ? mergedSurface : basicForm1) +
           (basicForm2.equals("*") ? token2.getSurface() : basicForm2);
     }
 
@@ -202,7 +201,9 @@ public class CompositeTokenFilter implements StreamFilter {
                                            getPronunciations(token1, token2),
                                            token1.getMorpheme().getAdditionalInformation());
     
-    token1.setMorpheme(mergedMorpheme);
+    return new Token(mergedSurface, token1.getCost() + token2.getCost(),
+        token1.getStart(), token1.getLength() + token2.getLength(),
+        mergedMorpheme, token1.isSentenceStart());
   }
   
   private String[] getReadings(Token token1, Token token2) {
@@ -262,7 +263,7 @@ public class CompositeTokenFilter implements StreamFilter {
           newTokens.add(prevToken);
           prevToken = null;
         } else {
-          merge(prevToken, token, currentRule.getPartOfSpeech());
+          prevToken = merge(prevToken, token, currentRule.getPartOfSpeech());
           if (i == tokens.size() - 1) {
             newTokens.add(prevToken);
             prevToken = null;

@@ -20,10 +20,11 @@
 
 package com.github.lucene_gosen.core.tokenizers.ja;
 
-import com.github.lucene_gosen.core.dictionary.CToken;
 import com.github.lucene_gosen.core.dictionary.Dictionary;
-import com.github.lucene_gosen.core.dictionary.Morpheme;
-import com.github.lucene_gosen.core.dictionary.Node;
+import com.github.lucene_gosen.core.dictionary.Candidate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import com.github.lucene_gosen.core.dictionary.SentenceIterator;
 import com.github.lucene_gosen.core.dictionary.Tokenizer;
 import com.github.lucene_gosen.core.trie.CharIterator;
@@ -140,39 +141,26 @@ public class JapaneseTokenizer extends Tokenizer {
   }
   
   @Override
-  public Node lookup(SentenceIterator iterator, char[] surface) {
-    Node resultNode = null;
-    
+  public List<Candidate> lookup(SentenceIterator iterator, char[] surface) {
     int charClass = getCharClass(iterator.current());
-    
     int skipped = iterator.skippedCharCount();
-    CToken t[] = getDictionary().commonPrefixSearch(iterator);
-    for (int i = 0; t[i].terminator == false; i++) {
-      Node newNode = new Node();
-      newNode.setCToken(t[i]);
-      newNode.length = t[i].length;
-      newNode.start = iterator.origin();
-      newNode.span = t[i].length + skipped; 
-      newNode.rnext = resultNode;
-      newNode.morpheme = new Morpheme(getDictionary(), t[i].partOfSpeechIndex);
-      
-      resultNode = newNode;
+    List<Candidate> matches = getDictionary().commonPrefixSearch(iterator);
+    List<Candidate> candidates = new ArrayList<>(matches.size() + 1);
+    for (Candidate match : matches) {
+      candidates.add(match.at(iterator.origin(), match.length(), match.length() + skipped));
     }
-    
-    if ((resultNode != null) && (charClass == HIRAGANA || charClass == KANJI || (isTokenizeUnknownKatakan() && charClass == KATAKANA))) {
-      return resultNode;
+    // The old rnext chain inserted each dictionary match at the head.
+    Collections.reverse(candidates);
+    if (!candidates.isEmpty() && (charClass == HIRAGANA || charClass == KANJI
+        || (isTokenizeUnknownKatakan() && charClass == KATAKANA))) {
+      return List.copyOf(candidates);
     }
-    
-    // Synthesize token for longest consecutive run of same character class
     iterator.rewindToOrigin();
-    int unknownTokenLength = findUnknownToken(iterator);
-
-    Node unknownNode = getUnknownNode(surface, iterator.origin(), unknownTokenLength, skipped + unknownTokenLength);
-    unknownNode.rnext = resultNode;
-    
-    return unknownNode;
+    int length = findUnknownToken(iterator);
+    candidates.add(0, getUnknownCandidate(surface, iterator.origin(), length, skipped + length));
+    return List.copyOf(candidates);
   }
-  
+
   /**
    * Creates a JapaneseTokenizer with the given Dictionary
    * 

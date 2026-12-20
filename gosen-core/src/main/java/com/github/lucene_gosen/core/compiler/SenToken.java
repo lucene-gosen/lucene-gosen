@@ -18,22 +18,19 @@
  * 
  */
 
-package com.github.lucene_gosen.core.dictionary;
+package com.github.lucene_gosen.core.compiler;
 
 import java.io.DataOutput;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 
 /**
- * Represents an entry in the token file. A <code>CToken</code> contains
- * fixed-length data used in Viterbi path cost calculation, and a pointer to
- * its linked variable-length morpheme data in the part-of-speech information
- * file. <code>CToken</code>s are wrapped within <code>Node</code>s to form
- * the Viterbi lattice.
+ * Mutable 14-byte Sen storage entry used only by the compiler and loader.
+ * This is a binary codec, not a runtime morpheme or analysis result.
  */
-final public class CToken implements Cloneable {
+final public class SenToken implements Cloneable {
   
-  /** The length in bytes of a stored CToken */
+  /** The length in bytes of a stored SenToken */
   final public static long SIZE = 14;
   
   /** Used in Viterbi path cost calculation */
@@ -45,22 +42,21 @@ final public class CToken implements Cloneable {
   /** Used in Viterbi path cost calculation */
   public short lcAttr = 0;
   
-  /** The length of the morpheme this CToken wraps */
+  /** The length of the morpheme this SenToken wraps */
   public short length = 0;
   
-  /** The cost of this CToken */
+  /** The cost of this SenToken */
   public short cost = 0;
   
   /**
    * The file index in the part-of-speech information file of the morpheme 
-   * data this CToken wraps
+   * data this SenToken wraps
    */
   public int partOfSpeechIndex = 0;
   
-  public boolean terminator;
 
   /**
-   * Read a CToken from a ByteBuffer
+   * Read a SenToken from a ByteBuffer
    *
    * @param buffer The ByteBuffer to read from
    */
@@ -71,17 +67,16 @@ final public class CToken implements Cloneable {
     length = buffer.getShort();
     cost = buffer.getShort();
     partOfSpeechIndex = buffer.getInt();
-    terminator = false;
   }
   
   /**
-   * Write a CToken to a DataOutput
+   * Write a SenToken to a DataOutput
    *
    * @param output The DataOutput to write to
-   * @param token The CToken to write
+   * @param token The SenToken to write
    * @throws IOException
    */
-  public static void write(DataOutput output, CToken token) throws IOException {
+  public static void write(DataOutput output, SenToken token) throws IOException {
     output.writeShort(token.rcAttr2);
     output.writeShort(token.rcAttr1);
     output.writeShort(token.lcAttr);
@@ -91,10 +86,10 @@ final public class CToken implements Cloneable {
   }
   
   @Override
-  public CToken clone() {
+  public SenToken clone() {
     // Class contains only shorts and ints - a shallow copy is sufficient
     try {
-      return (CToken) super.clone();
+      return (SenToken) super.clone();
     } catch (CloneNotSupportedException e) {
       throw new RuntimeException(e); // Can't happen
     }
