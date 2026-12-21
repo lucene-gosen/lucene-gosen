@@ -20,10 +20,9 @@
 package com.github.lucene_gosen.core;
 
 import java.io.File;
-import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
-import java.nio.MappedByteBuffer;
-import java.nio.channels.FileChannel;
+import java.nio.file.Files;
 import java.util.NoSuchElementException;
 
 import com.github.lucene_gosen.core.trie.CharIterator;
@@ -78,14 +77,15 @@ public class TrieSearcherTest {
     };
     
     TrieBuilder builder = new TrieBuilder(keys, values, 13);
-    File tempFile = File.createTempFile("tst", null);
-    builder.build (tempFile.getAbsolutePath());
-    
-    RandomAccessFile trieFile = new RandomAccessFile(tempFile, "r");
-    MappedByteBuffer trieBuffer = trieFile.getChannel().map(FileChannel.MapMode.READ_ONLY, 0, trieFile.length());
-    trieFile.close();
-    IntBuffer intBuffer = trieBuffer.asIntBuffer();
-    
+    File tempFile = Files.createTempFile("tst", null).toFile();
+    IntBuffer intBuffer;
+    try {
+      builder.build(tempFile.getAbsolutePath());
+      intBuffer = ByteBuffer.wrap(Files.readAllBytes(tempFile.toPath())).asIntBuffer();
+    } finally {
+      Files.deleteIfExists(tempFile.toPath());
+    }
+
     final String testString = "qwerty";
     CharIterator iterator = new CharIterator() {
       int i = 0;

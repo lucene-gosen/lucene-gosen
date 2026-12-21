@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -48,6 +49,7 @@ import com.github.lucene_gosen.core.util.IOUtils;
  * <p>  - Call {@link #sort} once. Once the list has been sorted, it is no longer
  *          valid to add new entries
  * <p>  - Call {@link #get} to retrieve entries from the sorted list
+ * <p>  - Call {@link #close} when finished to release file resources
  */
 public class VirtualTupleList implements Closeable {
   
@@ -178,15 +180,23 @@ public class VirtualTupleList implements Closeable {
   public VirtualTupleList() throws IOException {
     File tempFile;
     
-    tempFile = File.createTempFile("_tok", null);
+    tempFile = Files.createTempFile("_tok", null).toFile();
     tempFile.deleteOnExit();
-    this.file = new RandomAccessFile(tempFile, "rw");
-    this.fos = new FileOutputStream(tempFile);
-    this.bos = new BufferedOutputStream(fos);
-    this.outputStream = new DataOutputStream(bos);
+    boolean success = false;
+    try {
+      this.file = new RandomAccessFile(tempFile, "rw");
+      this.fos = new FileOutputStream(tempFile);
+      this.bos = new BufferedOutputStream(fos);
+      this.outputStream = new DataOutputStream(bos);
+      success = true;
+    } finally {
+      if (!success) {
+        IOUtils.closeWhileHandlingException(outputStream, bos, fos, file);
+      }
+    }
   }
   
   public void close() throws IOException {
-    IOUtils.close(file, fos, bos, outputStream);
+    IOUtils.close(outputStream, bos, fos, file);
   }
 }
