@@ -89,8 +89,6 @@ import org.junit.Test;
  */
 public class GoldenTokenizationTest {
 
-  static final String NAIST_CHASEN_DIR = "./dictionary/naist-chasen/compiled-dictionaries/com/github/lucene_gosen/core";
-
   static final Path GOLDEN_DIR = Paths.get("gosen-lucene", "src", "test", "resources", "golden");
   static final Path CORPUS = GOLDEN_DIR.resolve("corpus.txt");
   static final Path ACTUAL_DIR = Paths.get("build", "golden-actual");
@@ -115,12 +113,12 @@ public class GoldenTokenizationTest {
 
   @Test
   public void testNaistChasenKatakanaCompat() throws IOException {
-    check("naist-chasen", NAIST_CHASEN_DIR, false);
+    check("naist-chasen", SenTestUtil.NAIST_CHASEN_DIR, false);
   }
 
   @Test
   public void testNaistChasenKatakanaSplit() throws IOException {
-    check("naist-chasen", NAIST_CHASEN_DIR, true);
+    check("naist-chasen", SenTestUtil.NAIST_CHASEN_DIR, true);
   }
 
   @Test

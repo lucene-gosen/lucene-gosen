@@ -50,6 +50,11 @@ public class SenTestUtil {
    * IPADIC dictionary directory path
    */
   public static final String IPADIC_DIR = "./dictionary/ipadic/compiled-dictionaries/com/github/lucene_gosen/core";
+
+  /**
+   * NAIST-Chasen dictionary directory path
+   */
+  public static final String NAIST_CHASEN_DIR = "./dictionary/naist-chasen/compiled-dictionaries/com/github/lucene_gosen/core";
   
   /**
    * Returns a StringTagger for testing
