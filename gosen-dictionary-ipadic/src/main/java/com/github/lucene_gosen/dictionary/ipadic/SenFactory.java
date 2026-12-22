@@ -55,23 +55,60 @@ public final class SenFactory {
     return new JapaneseTokenizer(dictionary, unknownPOS, katakana);
   }
 
-  /** Creates an independent text/Reader tokenizer. */
+  /**
+   * Creates an independent text/Reader tokenizer.
+   *
+   * @param directory dictionary directory path; null or blank reads bundled dictionaries
+   *     from {@code com/github/lucene_gosen/dictionary/ipadic/} on the classpath
+   * @param katakana true tokenizes unknown katakana one character at a time; false
+   *     groups consecutive unknown katakana into one token
+   * @return a new, independent stateful text/Reader tokenizer backed by a cached {@link Dictionary}
+   * @throws UncheckedIOException if dictionary resources cannot be found or read
+   */
   public static TextTokenizer getTextTokenizer(String directory, boolean katakana) {
     return new TextTokenizer(getTokenizer(directory, katakana));
   }
 
-  /** @deprecated Use getTextTokenizer. */
+  /**
+   * Creates an independent string tagger.
+   *
+   * @param directory dictionary directory path; null or blank reads bundled dictionaries
+   *     from {@code com/github/lucene_gosen/dictionary/ipadic/} on the classpath
+   * @param katakana true tokenizes unknown katakana one character at a time; false
+   *     groups consecutive unknown katakana into one token
+   * @return a new, independent stateful string tagger backed by a cached {@link Dictionary}
+   * @throws UncheckedIOException if dictionary resources cannot be found or read
+   * @deprecated Use {@link #getTextTokenizer(String, boolean)}.
+   */
   @Deprecated
   public static StringTagger getStringTagger(String directory, boolean katakana) {
     return new StringTagger(getTokenizer(directory, katakana));
   }
 
-  /** Creates an independent Viterbi engine. */
+  /**
+   * Creates an independent Viterbi engine.
+   *
+   * @param directory dictionary directory path; null or blank reads bundled dictionaries
+   *     from {@code com/github/lucene_gosen/dictionary/ipadic/} on the classpath
+   * @param katakana true tokenizes unknown katakana one character at a time; false
+   *     groups consecutive unknown katakana into one token
+   * @return a new, independent stateful Viterbi engine backed by a cached {@link Dictionary}
+   * @throws UncheckedIOException if dictionary resources cannot be found or read
+   */
   public static Viterbi getViterbi(String directory, boolean katakana) {
     return new Viterbi(getTokenizer(directory, katakana));
   }
 
-  /** Creates an independent reading processor. */
+  /**
+   * Creates an independent reading processor.
+   *
+   * @param directory dictionary directory path; null or blank reads bundled dictionaries
+   *     from {@code com/github/lucene_gosen/dictionary/ipadic/} on the classpath
+   * @param katakana true tokenizes unknown katakana one character at a time; false
+   *     groups consecutive unknown katakana into one token
+   * @return a new, independent stateful reading processor backed by a cached {@link Dictionary}
+   * @throws UncheckedIOException if dictionary resources cannot be found or read
+   */
   public static ReadingProcessor getReadingProcessor(String directory, boolean katakana) {
     return new ReadingProcessor(getTokenizer(directory, katakana));
   }
