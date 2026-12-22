@@ -33,9 +33,8 @@ import com.github.lucene_gosen.core.filter.StreamFilter;
  * Tokenizes text read from a {@link java.io.Reader}
  * 
  * <p><b>Thread Safety</b>: Objects of this class are <b>NOT</b> thread safe and
- * should not be accessed simultaneously by multiple threads. Note that creating
- * additional instances using {@link SenFactory} is relatively cheap in both
- * memory and time
+ * should not be accessed simultaneously by multiple threads. Multiple analyzers
+ * can share an opened dictionary, keeping its storage independent of analyzer state.
  *
  * @deprecated retained for its distinct segmentation and empty-buffer behavior.
  * 

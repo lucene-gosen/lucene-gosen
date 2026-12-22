@@ -1,4 +1,4 @@
-package com.github.lucene_gosen.core.compiler;
+package com.github.lucene_gosen.dictionary.ipadic.compiler;
 
 import static org.junit.Assert.*;
 

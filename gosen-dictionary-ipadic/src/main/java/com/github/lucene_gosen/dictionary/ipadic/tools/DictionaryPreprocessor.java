@@ -17,12 +17,12 @@
  * 
  */
 
-package com.github.lucene_gosen.core.tools;
+package com.github.lucene_gosen.dictionary.ipadic.tools;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
 
-import com.github.lucene_gosen.core.compiler.IpadicPreprocessor;
+import com.github.lucene_gosen.dictionary.ipadic.compiler.IpadicPreprocessor;
 
 /**
  * Preprocesses an input dictionary into the intermediate CSV format used by the

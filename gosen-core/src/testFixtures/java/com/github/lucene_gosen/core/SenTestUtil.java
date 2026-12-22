@@ -19,6 +19,8 @@
 
 package com.github.lucene_gosen.core;
 
+import com.github.lucene_gosen.dictionary.ipadic.SenFactory;
+
 import java.util.List;
 
 import org.junit.Assert;
@@ -49,12 +51,12 @@ public class SenTestUtil {
   /**
    * IPADIC dictionary directory path
    */
-  public static final String IPADIC_DIR = "./dictionary/ipadic/compiled-dictionaries/com/github/lucene_gosen/core";
+  public static final String IPADIC_DIR = "./dictionary/ipadic/compiled-dictionaries/com/github/lucene_gosen/dictionary/ipadic";
 
   /**
    * NAIST-Chasen dictionary directory path
    */
-  public static final String NAIST_CHASEN_DIR = "./dictionary/naist-chasen/compiled-dictionaries/com/github/lucene_gosen/core";
+  public static final String NAIST_CHASEN_DIR = "./dictionary/naist-chasen/compiled-dictionaries/com/github/lucene_gosen/dictionary/ipadic";
   
   /**
    * Returns a StringTagger for testing

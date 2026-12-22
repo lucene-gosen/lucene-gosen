@@ -80,20 +80,23 @@ Please note that you should modify the following line in `gradle.properties` if 
 luceneVersion = 10.4.0
 ```
 
-## M1 module layout (source builds)
+## Module layout (source builds)
 
 * `gosen-core`: JDK 21 only at runtime; packages `com.github.lucene_gosen.core.*`.
-* `gosen-lucene`: core, Lucene 10.4.0 and icu4j; packages
+* `gosen-dictionary-ipadic`: core only; Sen binary loading, IPADIC/NAIST-Chasen
+  preprocessing, compilation and POS mapping; packages
+  `com.github.lucene_gosen.dictionary.ipadic.*`.
+* `gosen-lucene`: core, the IPADIC adapter, Lucene 10.4.0 and icu4j; packages
   `com.github.lucene_gosen.lucene.*`, including all analysis factories.
 
-Build the separate libraries with `./gradlew :gosen-core:jar :gosen-lucene:jar`.
-The jars are under each module's `build/libs/`. Use both jars with the Lucene
+Build the separate libraries with `./gradlew :gosen-core:jar :gosen-dictionary-ipadic:jar :gosen-lucene:jar`.
+The jars are under each module's `build/libs/`. Use all three jars with the Lucene
 adapter. These separate jars do not bundle a compiled dictionary or runtime dependencies.
-As a temporary M1 bridge, the `gosen-lucene` jar and sources jar include IPADIC's
-`pos-translations.properties` for English POS display labels. M2 will remove this
-bundling together with the bridge.
+The dictionary adapter jar and sources jar own IPADIC's
+`pos-translations.properties`. The Lucene utility retains its fixed resource lookup
+until M2 step 5 (ClassLoader/JPMS support).
 Also provide compiled dictionary resources (IPADIC or NAIST Chasen) under
-`com/github/lucene_gosen/core/` on the classpath, or configure an explicit
+`com/github/lucene_gosen/dictionary/ipadic/` on the classpath, or configure an explicit
 `dictionaryDir` pointing to the directory containing the `.sen` files. Add
 icu4j 77.1 and the Lucene dependencies declared in `gosen-lucene/build.gradle`
 to the runtime classpath when installing jars manually.
@@ -105,13 +108,21 @@ previously published release.
 Java imports and Solr factory class references must use the new packages.
 For example, use `com.github.lucene_gosen.lucene.GosenTokenizerFactory` in a
 Solr schema. Analysis SPI registration is not included in this step.
-Compiled dictionary resources now live under `com/github/lucene_gosen/core/`;
+Compiled dictionary resources now live under `com/github/lucene_gosen/dictionary/ipadic/`;
 update explicit dictionary directory paths accordingly. The `.sen` format is unchanged.
 
-The core API supports both text and Reader input:
+The core API accepts an opened, format-independent `Dictionary` and supports
+both text and Reader input. Import `DictionaryLoader` from
+`com.github.lucene_gosen.core.dictionary.spi`, the model from
+`com.github.lucene_gosen.core.dictionary`, `JapaneseTokenizer` from
+`com.github.lucene_gosen.core.tokenizers.ja`, and `IpadicDictionaryLoader` from
+`com.github.lucene_gosen.dictionary.ipadic`:
 
 ```java
-TextTokenizer tokenizer = SenFactory.getTextTokenizer(dictionaryDir, false);
+DictionaryLoader loader = new IpadicDictionaryLoader(dictionaryDir);
+Dictionary dictionary = loader.load();
+TextTokenizer tokenizer = new TextTokenizer(
+    new JapaneseTokenizer(dictionary, "未知語", false));
 List<Token> snapshot = tokenizer.tokenize("東京都"); // owned, unmodifiable list
 TokenCursor cursor = tokenizer.tokenize(reader);    // caller owns the Reader
 for (Token token; (token = cursor.next()) != null; ) {
@@ -142,7 +153,9 @@ The mutable `Node` API and `CToken` dictionary results have been removed.
 Dictionary and tokenizer searches return ordered immutable `Candidate` values
 referencing the same decoded `Morpheme` model; path costs and predecessors belong
 to the lattice. Fixed-length Sen storage entries are confined to the compiler
-and dictionary loader as `compiler.SenToken`. A full migration guide is planned
+and dictionary loader as `com.github.lucene_gosen.dictionary.ipadic.compiler.SenToken`. A full migration guide is planned
 for M5.
 
 Run all tests, including golden snapshots, with `./gradlew test`.
+
+M2 step 1 API changes are listed in [docs/m2-step1-api-changes.md](docs/m2-step1-api-changes.md).

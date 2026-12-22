@@ -1,4 +1,4 @@
-package com.github.lucene_gosen.core.dictionary;
+package com.github.lucene_gosen.dictionary.ipadic;
 
 /**
  * Copyright 2004 The Apache Software Foundation

@@ -1,8 +1,9 @@
-package com.github.lucene_gosen.core.dictionary;
+package com.github.lucene_gosen.dictionary.ipadic;
+import com.github.lucene_gosen.core.dictionary.*;
 
 import static org.junit.Assert.*;
 
-import com.github.lucene_gosen.core.compiler.SenToken;
+import com.github.lucene_gosen.dictionary.ipadic.compiler.SenToken;
 import com.github.lucene_gosen.core.trie.CharIterator;
 import com.github.lucene_gosen.core.trie.TrieBuilder;
 import java.io.ByteArrayOutputStream;
@@ -40,7 +41,7 @@ public class ImmutableDictionaryTest {
 
   @Test
   public void resultsAndMorphemesSurviveInterleavedSearches() throws Exception {
-    Dictionary dictionary = dictionary();
+    SenDictionary dictionary = dictionary();
     List<Candidate> first = search(dictionary, "ab");
     assertEquals(2, first.size());
     List<Candidate> second = search(dictionary, "a");
@@ -59,7 +60,7 @@ public class ImmutableDictionaryTest {
 
   @Test
   public void sharedDictionarySupportsConcurrentReads() throws Exception {
-    Dictionary dictionary = dictionary();
+    SenDictionary dictionary = dictionary();
     try (var executor = Executors.newFixedThreadPool(4)) {
       List<Callable<Void>> tasks = new ArrayList<>();
       for (int thread = 0; thread < 4; thread++) {
@@ -93,7 +94,7 @@ public class ImmutableDictionaryTest {
     String basic = "基".repeat(513);
     List<String> readings = List.of("よ".repeat(600), "別読み");
     List<String> pronunciations = List.of("は".repeat(700), "別発音");
-    Dictionary dictionary = fixture(ByteOrder.BIG_ENDIAN, 0, 1, 1,
+    SenDictionary dictionary = fixture(ByteOrder.BIG_ENDIAN, 0, 1, 1,
         basic, readings, pronunciations, false);
     Morpheme decoded = search(dictionary, "a").get(0).morpheme();
     assertEquals(basic, decoded.getBasicForm());
@@ -103,7 +104,7 @@ public class ImmutableDictionaryTest {
 
   @Test
   public void decodesLongCompactKatakanaAndDifferentPronunciation() throws Exception {
-    Dictionary dictionary = fixture(ByteOrder.BIG_ENDIAN, 0, 1, 1, "",
+    SenDictionary dictionary = fixture(ByteOrder.BIG_ENDIAN, 0, 1, 1, "",
         List.of("ア".repeat(513)), List.of("イ".repeat(600)), true);
     assertEquals(List.of("ア".repeat(513)), dictionary.readMorpheme(0).getReadings());
     assertEquals(List.of("イ".repeat(600)), dictionary.readMorpheme(0).getPronunciations());
@@ -120,7 +121,7 @@ public class ImmutableDictionaryTest {
 
   @Test
   public void sizesResultsForHomonymsAndMoreThan255Matches() throws Exception {
-    Dictionary dictionary = fixture(ByteOrder.BIG_ENDIAN, 0, 255, 2, "",
+    SenDictionary dictionary = fixture(ByteOrder.BIG_ENDIAN, 0, 255, 2, "",
         List.of(), List.of(), true);
     List<Candidate> one = search(dictionary, "a");
     assertEquals(255, one.size());
@@ -138,7 +139,7 @@ public class ImmutableDictionaryTest {
   @Test
   public void preservesLittleEndianAndNonzeroBufferPositions() throws Exception {
     for (ByteOrder order : List.of(ByteOrder.BIG_ENDIAN, ByteOrder.LITTLE_ENDIAN)) {
-      Dictionary dictionary = fixture(order, 7, 2, 1, "基本",
+      SenDictionary dictionary = fixture(order, 7, 2, 1, "基本",
           List.of("よみ", "べつ"), List.of("はつおん", "べつ"), false);
       assertEquals(10, dictionary.getBOSToken().dictionaryCost());
       assertEquals(11, dictionary.getEOSToken().dictionaryCost());
@@ -155,7 +156,7 @@ public class ImmutableDictionaryTest {
     }
   }
 
-  private static Dictionary fixture(ByteOrder order, int padding, int firstCount,
+  private static SenDictionary fixture(ByteOrder order, int padding, int firstCount,
       int secondCount, String basic, List<String> readings, List<String> pronunciations,
       boolean compact) throws Exception {
     ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -203,7 +204,7 @@ public class ImmutableDictionaryTest {
     ShortBuffer costs = ByteBuffer.allocate((padding + 4) * 2).order(order).asShortBuffer();
     costs.position(padding);
     costs.put(new short[]{1, 1, 1, 23}).position(padding);
-    Dictionary dictionary = new Dictionary(costs, pos, tokens, trie,
+    SenDictionary dictionary = new com.github.lucene_gosen.dictionary.ipadic.SenDictionary(costs, pos, tokens, trie,
         new String[]{"名詞"}, new String[]{"*"}, new String[]{"*"});
     assertEquals(padding, costs.position());
     assertEquals(padding, pos.position());
@@ -218,7 +219,7 @@ public class ImmutableDictionaryTest {
     for (char c : value.toCharArray()) out.writeChar(order == ByteOrder.BIG_ENDIAN ? c : Character.reverseBytes(c));
   }
 
-  private static List<Candidate> search(Dictionary dictionary, String text) {
+  private static List<Candidate> search(SenDictionary dictionary, String text) {
     return dictionary.commonPrefixSearch(new CharIterator() {
       private int index;
       public boolean hasNext() { return index < text.length(); }
@@ -226,7 +227,7 @@ public class ImmutableDictionaryTest {
     });
   }
 
-  private static Dictionary dictionary() throws Exception {
+  private static SenDictionary dictionary() throws Exception {
     ByteArrayOutputStream posBytes = new ByteArrayOutputStream();
     DataOutputStream pos = new DataOutputStream(posBytes);
     writeMorpheme(pos, "ア");
@@ -256,14 +257,14 @@ public class ImmutableDictionaryTest {
     ByteBuffer tokenBuffer = ByteBuffer.wrap(tokenBytes.toByteArray());
     ShortBuffer costs = ShortBuffer.wrap(new short[]{1, 1, 1, 0});
     String[] posIndex = {"名詞"};
-    Dictionary dictionary = new Dictionary(costs, posBuffer, tokenBuffer, trieBuffer,
+    SenDictionary dictionary = new com.github.lucene_gosen.dictionary.ipadic.SenDictionary(costs, posBuffer, tokenBuffer, trieBuffer,
         posIndex, new String[]{"*"}, new String[]{"*"});
     assertEquals(0, costs.position());
     assertEquals(0, tokenBuffer.position());
     posIndex[0] = "changed";
     posBuffer.position(posBuffer.limit());
     tokenBuffer.position(tokenBuffer.limit());
-    assertEquals("名詞", new Morpheme(dictionary, 0).getPartOfSpeech());
+    assertEquals("名詞", dictionary.readMorpheme(0).getPartOfSpeech());
     return dictionary;
   }
 

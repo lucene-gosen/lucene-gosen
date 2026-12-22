@@ -25,7 +25,7 @@ import java.util.List;
 
 /**
  * Immutable, thread-safe, fully decoded morpheme data. Part of speech uses
- * hyphen-separated ChaSen POS categories; basicForm is "*" when unchanged.
+ * dictionary-provided POS labels; basicForm is "*" when unchanged.
  * Readings and pronunciations must be non-null and contain no null elements;
  * both are defensively copied into unmodifiable lists.
  */
@@ -43,17 +43,6 @@ public record Morpheme(String partOfSpeech, String conjugationalType,
       String[] pronunciations, String additionalInformation) {
     this(partOfSpeech, conjugationalType, conjugationalForm, basicForm,
         Arrays.asList(readings), Arrays.asList(pronunciations), additionalInformation);
-  }
-
-  /** Reads all data immediately, retaining no reference to the dictionary. */
-  public Morpheme(Dictionary dictionary, int partOfSpeechIndex) {
-    this(dictionary.readMorpheme(partOfSpeechIndex));
-  }
-
-  private Morpheme(Morpheme morpheme) {
-    this(morpheme.partOfSpeech, morpheme.conjugationalType,
-        morpheme.conjugationalForm, morpheme.basicForm, morpheme.readings,
-        morpheme.pronunciations, morpheme.additionalInformation);
   }
 
   public Morpheme() {

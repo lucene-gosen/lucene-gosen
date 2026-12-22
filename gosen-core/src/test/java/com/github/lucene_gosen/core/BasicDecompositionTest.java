@@ -19,6 +19,8 @@
 
 package com.github.lucene_gosen.core;
 
+import com.github.lucene_gosen.dictionary.ipadic.SenFactory;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -249,17 +251,17 @@ public class BasicDecompositionTest {
   }
 
   /**
-   * Tests same SenFactory instance.
+   * Tests independent analyzer instances.
    *
    * @throws IOException if there is some error in StringTagger.analyze()
    */
   @Test
   public void testSenFactoryInstance01() throws IOException {
 
-    SenFactory instance = SenFactory.getInstance(IPADIC_DIR);
-    SenFactory instance2 = SenFactory.getInstance(IPADIC_DIR);
+    TextTokenizer instance = SenFactory.getTextTokenizer(IPADIC_DIR, false);
+    TextTokenizer instance2 = SenFactory.getTextTokenizer(IPADIC_DIR, false);
 
-    assertSame(instance, instance2);
+    assertNotSame(instance, instance2);
   }
 
   /**

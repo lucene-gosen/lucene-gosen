@@ -1,5 +1,7 @@
 package com.github.lucene_gosen.core;
 
+import com.github.lucene_gosen.dictionary.ipadic.SenFactory;
+
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;

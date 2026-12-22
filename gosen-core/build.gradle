@@ -1,5 +1,7 @@
 apply plugin: 'java-test-fixtures'
 
 dependencies {
+  testImplementation project(':gosen-dictionary-ipadic')
+  testFixturesImplementation project(':gosen-dictionary-ipadic')
   testFixturesImplementation "junit:junit:${junitVersion}"
 }

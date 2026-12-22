@@ -30,9 +30,8 @@ import java.util.List;
  * sequence of morphemes comprising a sentence
  * 
  * <p><b>Thread Safety</b>: Objects of this class are <b>NOT</b> thread safe and
- * should not be accessed simultaneously by multiple threads. Note that creating
- * additional instances using {@link com.github.lucene_gosen.core.SenFactory} is relatively
- * cheap in both memory and time
+ * should not be accessed simultaneously by multiple threads. Multiple analyzers
+ * can share an opened dictionary, keeping its storage independent of analyzer state.
  */
 public class Viterbi {
   

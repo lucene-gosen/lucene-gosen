@@ -18,7 +18,7 @@
  * 
  */
 
-package com.github.lucene_gosen.core.tools;
+package com.github.lucene_gosen.dictionary.ipadic.tools;
 
 import java.io.BufferedReader;
 import java.io.FileInputStream;

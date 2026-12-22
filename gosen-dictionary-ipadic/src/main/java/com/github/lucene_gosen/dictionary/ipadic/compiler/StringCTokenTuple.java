@@ -1,7 +1,5 @@
 /*
- * Copyright (C) 2001-2007
- * Taku Kudoh <taku-ku@is.aist-nara.ac.jp>
- * Takashi Okamoto <tora@debian.org>
+ * Copyright (C) 2006-2007
  * Matt Francis <asbel@neosheffield.co.uk>
  * 
  * This library is free software; you can redistribute it and/or modify it under
@@ -19,23 +17,30 @@
  * 
  */
 
-package com.github.lucene_gosen.core.tools;
+package com.github.lucene_gosen.dictionary.ipadic.compiler;
 
-import java.io.IOException;
-
-import com.github.lucene_gosen.core.compiler.DictionaryBuilder;
 
 /**
- * Compiles source CSV data into the dictionary data files used for analysis
+ * A tuple comprising a String and a SenToken
  */
-public class DictionaryCompiler {
+public class StringCTokenTuple implements Comparable<StringCTokenTuple> {
+  
+  /** The tuple's String */
+  public final String key;
+  
+  /** The tuple's SenToken  */
+  public final SenToken value;
+  
+  public int compareTo(StringCTokenTuple other) {
+    return key.compareTo(other.key);
+  }
+  
   /**
-   * Main method
-   * 
-   * @param args &lt;Custom dictionary file&gt; (optional)
-   * @throws IOException 
+   * @param key The tuple's String
+   * @param value The tuple's SenToken
    */
-  public static void main(String[] args) throws IOException {
-    new DictionaryBuilder(args);
+  public StringCTokenTuple(String key, SenToken value) {
+    this.key = key;
+    this.value = value;
   }
 }

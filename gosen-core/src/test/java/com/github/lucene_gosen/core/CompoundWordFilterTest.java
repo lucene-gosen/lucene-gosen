@@ -32,7 +32,7 @@ import java.util.List;
 import com.github.lucene_gosen.core.dictionary.Morpheme;
 import com.github.lucene_gosen.core.dictionary.Token;
 import com.github.lucene_gosen.core.filter.stream.CompoundWordFilter;
-import com.github.lucene_gosen.core.tools.CompoundWordTableCompiler;
+import com.github.lucene_gosen.dictionary.ipadic.tools.CompoundWordTableCompiler;
 
 import static org.junit.Assert.*;
 import org.junit.Test;
