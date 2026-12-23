@@ -146,9 +146,9 @@ public class ViterbiLatticeTest {
     boolean special;
     boolean onlyFirstSpecial;
     boolean matchConstraint = true;
-    final Dictionary dictionary = new Dictionary(
+    final Dictionary dictionary = new com.github.lucene_gosen.dictionary.ipadic.SenDictionary(
         ShortBuffer.wrap(new short[] {1, 1, 1, 0}), ByteBuffer.allocate(0),
-        ByteBuffer.allocate((int) com.github.lucene_gosen.core.compiler.SenToken.SIZE * 3), IntBuffer.allocate(0),
+        ByteBuffer.allocate((int) com.github.lucene_gosen.dictionary.ipadic.compiler.SenToken.SIZE * 3), IntBuffer.allocate(0),
         new String[0], new String[0], new String[0]) {
       @Override
       public int getCost(Candidate previous, Candidate left, Candidate right) {
@@ -203,9 +203,9 @@ public class ViterbiLatticeTest {
   }
 
   private Tokenizer tokenizer(boolean special, List<Integer> lookups) {
-    Dictionary dictionary = new Dictionary(
+    Dictionary dictionary = new com.github.lucene_gosen.dictionary.ipadic.SenDictionary(
         ShortBuffer.wrap(new short[] {2, 1, 2, 0, 0, 0, -10}),
-        ByteBuffer.allocate(0), ByteBuffer.allocate((int) com.github.lucene_gosen.core.compiler.SenToken.SIZE * 3),
+        ByteBuffer.allocate(0), ByteBuffer.allocate((int) com.github.lucene_gosen.dictionary.ipadic.compiler.SenToken.SIZE * 3),
         IntBuffer.allocate(0), new String[0], new String[0], new String[0]);
     return new Tokenizer(dictionary, "unknown", false) {
       @Override

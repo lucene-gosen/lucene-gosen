@@ -1,5 +1,7 @@
 package com.github.lucene_gosen.core;
 
+import com.github.lucene_gosen.dictionary.ipadic.SenFactory;
+
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
@@ -9,7 +11,7 @@ import java.nio.ShortBuffer;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.github.lucene_gosen.core.compiler.SenToken;
+import com.github.lucene_gosen.dictionary.ipadic.compiler.SenToken;
 import com.github.lucene_gosen.core.dictionary.Candidate;
 import com.github.lucene_gosen.core.dictionary.Dictionary;
 import com.github.lucene_gosen.core.dictionary.Morpheme;
@@ -154,7 +156,7 @@ public class TextTokenizerTest {
   @Test
   public void customLookupIOExceptionIsWrappedByAllInMemoryOverloads() {
     IOException failure = new IOException("lookup failure");
-    Dictionary dictionary = new Dictionary(
+    Dictionary dictionary = new com.github.lucene_gosen.dictionary.ipadic.SenDictionary(
             ShortBuffer.wrap(new short[] {2, 1, 2, 0, 0, 0, -10}),
             ByteBuffer.allocate(0),
             ByteBuffer.allocate((int) SenToken.SIZE * 3),

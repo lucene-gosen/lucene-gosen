@@ -115,7 +115,7 @@ def getCompiledDicDir(dictype) {
             "com" + File.separator +
             "github" + File.separator +
             "lucene_gosen" + File.separator +
-            "core"
+            "dictionary" + File.separator + "ipadic"
 }
 
 def createDicdir(dictype, dicdir) {
@@ -132,8 +132,8 @@ def preprocessDic(dictype, props) {
         println "Already preprocessed. skip preprocessing"
     } else {
         execHelper.execOperations.javaexec {
-            mainClass = 'com.github.lucene_gosen.core.tools.DictionaryPreprocessor'
-            classpath project(':gosen-core').sourceSets.main.runtimeClasspath
+            mainClass = 'com.github.lucene_gosen.dictionary.ipadic.tools.DictionaryPreprocessor'
+            classpath project(':gosen-dictionary-ipadic').sourceSets.main.runtimeClasspath
             workingDir project.file(dictype)
             args "EUC-JP", dicDir, getCompiledDicDir(".")
         }
@@ -168,8 +168,8 @@ def compileDic(dictype, props) {
         println "Already compiled. skip compile"
     } else {
         execHelper.execOperations.javaexec {
-            mainClass = 'com.github.lucene_gosen.core.tools.DictionaryCompiler'
-            classpath project(':gosen-core').sourceSets.main.runtimeClasspath
+            mainClass = 'com.github.lucene_gosen.dictionary.ipadic.tools.DictionaryCompiler'
+            classpath project(':gosen-dictionary-ipadic').sourceSets.main.runtimeClasspath
             workingDir project.file(getCompiledDicDir(dictype))
             if (hasProperty("customDics")) {
                 args getProperty("customDics")
@@ -195,6 +195,8 @@ task compileIpadic(dependsOn: preprocessIpadic) {
 
 
 
-// The dictionary tools now belong to the dependency-free core.
-preprocessNaistChasen.dependsOn(':gosen-core:classes')
-preprocessIpadic.dependsOn(':gosen-core:classes')
+// Sen dictionary tools belong to the IPADIC adapter.
+preprocessNaistChasen.dependsOn(':gosen-dictionary-ipadic:classes')
+preprocessIpadic.dependsOn(':gosen-dictionary-ipadic:classes')
+preprocessNaistChasen.dependsOn(':gosen-core:jar')
+preprocessIpadic.dependsOn(':gosen-core:jar')

@@ -20,7 +20,7 @@ package com.github.lucene_gosen.lucene;
 import java.io.IOException;
 
 import com.github.lucene_gosen.core.TokenCursor;
-import com.github.lucene_gosen.core.SenFactory;
+import com.github.lucene_gosen.dictionary.ipadic.SenFactory;
 import com.github.lucene_gosen.core.TextTokenizer;
 import com.github.lucene_gosen.core.dictionary.Morpheme;
 import com.github.lucene_gosen.core.dictionary.Token;

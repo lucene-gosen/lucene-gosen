@@ -17,6 +17,8 @@
 
 package com.github.lucene_gosen.core;
 
+import com.github.lucene_gosen.dictionary.ipadic.SenFactory;
+
 import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;

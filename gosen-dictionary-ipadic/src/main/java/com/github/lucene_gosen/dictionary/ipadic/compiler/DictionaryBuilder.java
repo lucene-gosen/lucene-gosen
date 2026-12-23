@@ -19,7 +19,7 @@
  * 
  */
 
-package com.github.lucene_gosen.core.compiler;
+package com.github.lucene_gosen.dictionary.ipadic.compiler;
 
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
@@ -39,7 +39,7 @@ import java.util.Vector;
 
 import com.github.lucene_gosen.core.util.IOUtils;
 
-import com.github.lucene_gosen.core.dictionary.DictionaryUtil;
+import com.github.lucene_gosen.dictionary.ipadic.DictionaryUtil;
 import com.github.lucene_gosen.core.trie.TrieBuilder;
 import com.github.lucene_gosen.core.util.CSVData;
 import com.github.lucene_gosen.core.util.CSVParser;

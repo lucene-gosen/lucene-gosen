@@ -1,5 +1,6 @@
 dependencies {
   api project(':gosen-core')
+  implementation project(':gosen-dictionary-ipadic')
   api "org.apache.lucene:lucene-core:${luceneVersion}"
   api "org.apache.lucene:lucene-analysis-common:${luceneVersion}"
   implementation "org.apache.lucene:lucene-codecs:${luceneVersion}"
@@ -9,7 +10,3 @@ dependencies {
   testImplementation "org.apache.lucene:lucene-test-framework:${luceneVersion}"
   testImplementation "com.carrotsearch.randomizedtesting:randomizedtesting-runner:${randomizedrunnerVersion}"
 }
-
-// M1 bridge: dictionary-owned POS labels ship in the Lucene jar until M2
-// introduces the dictionary runtime modules. Keep these out of gosen-core.
-sourceSets.main.resources.srcDir(rootProject.file('dictionary/src/main/resources'))

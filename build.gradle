@@ -34,8 +34,8 @@ jacocoTestReport {
   afterEvaluate {
     classDirectories.setFrom(files(classDirectories.files.collect {
       fileTree(dir: it, exclude: [
-        'com/github/lucene_gosen/core/compiler/**',
-        'com/github/lucene_gosen/core/tools/**',
+        'com/github/lucene_gosen/dictionary/ipadic/compiler/**',
+        'com/github/lucene_gosen/dictionary/ipadic/tools/**',
       ])
     }))
   }
@@ -45,8 +45,8 @@ jacocoTestCoverageVerification {
   afterEvaluate {
     classDirectories.setFrom(files(classDirectories.files.collect {
       fileTree(dir: it, exclude: [
-        'com/github/lucene_gosen/core/compiler/**',
-        'com/github/lucene_gosen/core/tools/**',
+        'com/github/lucene_gosen/dictionary/ipadic/compiler/**',
+        'com/github/lucene_gosen/dictionary/ipadic/tools/**',
       ])
     }))
   }
@@ -89,8 +89,8 @@ subprojects {
     [jacocoTestReport, jacocoTestCoverageVerification].each { report ->
       afterEvaluate {
         report.classDirectories.setFrom(files(report.classDirectories.files.collect {
-          fileTree(dir: it, exclude: ['com/github/lucene_gosen/core/compiler/**',
-                                    'com/github/lucene_gosen/core/tools/**'])
+          fileTree(dir: it, exclude: ['com/github/lucene_gosen/dictionary/ipadic/compiler/**',
+                                    'com/github/lucene_gosen/dictionary/ipadic/tools/**'])
         }))
       }
     }
@@ -123,9 +123,9 @@ tasks.rebuildIpadicDic.dependsOn(compileJava, ":dictionary:cleanCompiledIpadic",
 // Create Jar library without dictionary
 task jarWithNaistChasen(type: Jar) {
   archiveClassifier = naistDictype
-  from files(project(':gosen-core').sourceSets.main.output, project(':gosen-lucene').sourceSets.main.output,
+  from files(project(':gosen-core').sourceSets.main.output, project(':gosen-dictionary-ipadic').sourceSets.main.output, project(':gosen-lucene').sourceSets.main.output,
           fileTree("dictionary" + File.separator
-            + naistDictype + File.separator + compiledDicDir).include('com/github/lucene_gosen/core/*.sen')
+            + naistDictype + File.separator + compiledDicDir).include('com/github/lucene_gosen/dictionary/ipadic/*.sen')
   )
 }
 
@@ -133,9 +133,9 @@ tasks.jarWithNaistChasen.dependsOn(compileJava, ":dictionary:compileNaistChasen"
 
 task jarWithIpadic(type: Jar) {
   archiveClassifier = ipadicDictype
-  from files(project(':gosen-core').sourceSets.main.output, project(':gosen-lucene').sourceSets.main.output,
+  from files(project(':gosen-core').sourceSets.main.output, project(':gosen-dictionary-ipadic').sourceSets.main.output, project(':gosen-lucene').sourceSets.main.output,
           fileTree("dictionary" + File.separator
-                  + ipadicDictype + File.separator + compiledDicDir).include('com/github/lucene_gosen/core/*.sen')
+                  + ipadicDictype + File.separator + compiledDicDir).include('com/github/lucene_gosen/dictionary/ipadic/*.sen')
   )
 }
 
@@ -149,11 +149,12 @@ task javadocJar(type: Jar) {
 task sourcesJar(type: Jar) {
   archiveClassifier = 'sources'
   from project(':gosen-core').sourceSets.main.allSource
+  from project(':gosen-dictionary-ipadic').sourceSets.main.allSource
   from project(':gosen-lucene').sourceSets.main.allSource
 }
 
 // Make packages for distribution
-task dist(dependsOn: [jar, jarWithIpadic, jarWithNaistChasen, test, ':gosen-core:jar', ':gosen-lucene:jar']) {
+task dist(dependsOn: [jar, jarWithIpadic, jarWithNaistChasen, test, ':gosen-core:jar', ':gosen-dictionary-ipadic:jar', ':gosen-lucene:jar']) {
 }
 
 tasks.test.dependsOn(compileJava, ":dictionary:compileNaistChasen", ":dictionary:compileIpadic")
@@ -165,11 +166,13 @@ if (gradle.startParameter.taskNames.contains('uploadArchives')) {
 // Root tasks preserve the existing distribution entry points.
 jar {
   from project(':gosen-core').sourceSets.main.output
+  from project(':gosen-dictionary-ipadic').sourceSets.main.output
   from project(':gosen-lucene').sourceSets.main.output
 }
-test.dependsOn(':gosen-core:test', ':gosen-lucene:test')
+test.dependsOn(':gosen-core:test', ':gosen-dictionary-ipadic:test', ':gosen-lucene:test')
 javadoc {
   source = files(project(':gosen-core').sourceSets.main.allJava,
+                 project(':gosen-dictionary-ipadic').sourceSets.main.allJava,
                  project(':gosen-lucene').sourceSets.main.allJava)
   classpath = project(':gosen-lucene').sourceSets.main.compileClasspath
 }
