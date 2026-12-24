@@ -63,11 +63,28 @@ katakana compat/split variants because MeCab has no such option.
 
 - UniDic has one reading per entry, so the lists have at most one element. A `*` (no
   reading, most symbols) becomes `[]`.
+- `basicForm` records the lemma only to check the dictionary lookup. Loanword lemmas carry
+  an English gloss (`テスト-test`, `アメリカ-America`), and others differ in script from the
+  surface (`これ`: `此れ`). If `BasicFormAttribute` returned `f[7]` as is, `GosenBasicFormFilter`
+  would replace the term with it, and `GosenKatakanaStemFilter` would then skip the term
+  because it is no longer all katakana.
 - Unknown words keep the part of speech MeCab chose from `unk.def`. They have no further
   features: `basicForm` is `*` and both lists are `[]`. No known word in the dictionary has
   the lemma `*`.
+- `conjugationalType` and `conjugationalForm` of unknown words are `*`, also from `unk.def`.
+  The IPADIC files have `<null>` there, and the part of speech `未知語`.
 - `cost` does **not** mean the same as in the other files. There it is `CostAttribute`,
-  i.e. connection cost + word cost (`%pn` in MeCab).
+  i.e. connection cost + word cost (`%pn` in MeCab). `%pw` was chosen because `%pn` depends on
+  where a sentence starts and ends: MeCab analyzes a whole line, gosen also splits within a
+  line (`BreakIterator`), so the values would differ at those boundaries. `Token` and
+  `CostAttribute` do not expose the word cost alone at present.
+
+Not decided yet (step 4, UniDic support):
+
+- What `BasicFormAttribute` returns for UniDic: `f[7]`, `f[10]` orthBase, or something else.
+- How the tests check `cost`, given that gosen does not expose `%pw`.
+- How the tests check the part of speech: the raw UniDic value or the value after
+  `PartOfSpeechMapper`, and how either relates to `stoptags_ja.txt`, which lists IPADIC tags.
 
 ### Offsets, blanks and sentence starts
 

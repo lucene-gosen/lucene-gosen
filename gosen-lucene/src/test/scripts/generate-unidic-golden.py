@@ -28,6 +28,7 @@ import argparse
 import csv
 import difflib
 import hashlib
+import os
 import pathlib
 import re
 import subprocess
@@ -75,6 +76,11 @@ HEADER = """\
 
 # --- Corpus and escaping: same rules as GoldenTokenizationTest ---------------------------------
 
+def join_surrogates(s):
+    """Combines surrogate pairs into one character, as in a Java string; keeps lone surrogates."""
+    return s.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+
+
 def unescape(s):
     def replace(m):
         e = m.group(1)
@@ -83,12 +89,13 @@ def unescape(s):
         if e in ("t", "n", "r", "\\"):
             return {"t": "\t", "n": "\n", "r": "\r", "\\": "\\"}[e]
         raise ValueError(f"invalid escape in: {s}")
-    return re.sub(r"\\(u[0-9A-Fa-f]{4}|.|$)", replace, s)
+    return join_surrogates(re.sub(r"\\(u[0-9A-Fa-f]{4}|.|$)", replace, s))
 
 
 def load_corpus():
     corpus = {}
-    for n, line in enumerate(CORPUS.read_bytes().decode("utf-8").split("\n"), 1):
+    # read_text() also accepts CRLF. Not str.splitlines(), which splits at U+2028 etc. as well.
+    for n, line in enumerate(CORPUS.read_text(encoding="utf-8").split("\n"), 1):
         if not line or line.startswith("#"):
             continue
         case_id, tab, raw = line.partition("\t")
@@ -98,7 +105,7 @@ def load_corpus():
         text = unescape(parts[0])
         for i in range(1, len(parts), 3):
             text += unescape(parts[i + 1]) * int(parts[i]) + unescape(parts[i + 2])
-        corpus[case_id] = text
+        corpus[case_id] = join_surrogates(text)
     return corpus
 
 
@@ -107,7 +114,8 @@ def escape(s):
     for c in s:
         if c in "\\\t\n\r":
             out.append({"\\": "\\\\", "\t": "\\t", "\n": "\\n", "\r": "\\r"}[c])
-        elif ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F or c in ",[]\u3000\u00a0":
+        elif (ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F or 0xD800 <= ord(c) <= 0xDFFF
+              or c in ",[]\u3000\u00a0"):
             out.append(f"\\u{ord(c):04X}")
         else:
             out.append(c)
@@ -116,50 +124,81 @@ def escape(s):
 
 def utf16_length(s):
     """Length in Java chars."""
-    return len(s.encode("utf-16-le")) // 2
+    return len(s.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def abbreviate(text):
+    """Escapes the input for display, cut to MAX_INPUT_DISPLAY Java chars between characters."""
+    shown = escape(text)
+    if utf16_length(shown) <= MAX_INPUT_DISPLAY:
+        return shown
+    shown, length = "", 0
+    for c in map(escape, text):  # never cuts a surrogate pair or an escape in half
+        length += utf16_length(c)
+        if length > MAX_INPUT_DISPLAY:
+            break
+        shown += c
+    return f"{shown}... ({utf16_length(text)} chars)"
 
 
 # --- MeCab -------------------------------------------------------------------------------------
 
+def run_mecab(mecab, *args, stdin=b""):
+    """Returns the standard output; any failure or message on stderr ends the script."""
+    try:
+        result = subprocess.run([mecab, *args], input=stdin, capture_output=True)
+    except OSError as e:
+        sys.exit(f"error: cannot run mecab: {e}")
+    if result.returncode != 0 or result.stderr:
+        message = result.stderr.decode("utf-8", "replace").strip()
+        sys.exit(f"error: mecab (exit status {result.returncode}): {message or 'no message'}")
+    return result.stdout.decode("utf-8")
+
+
 def check_environment(mecab, dicdir):
-    version = subprocess.run([mecab, "--version"], check=True, capture_output=True,
-                             text=True).stdout.strip()
+    version = run_mecab(mecab, "--version").strip()
     if version != MECAB_VERSION:
         sys.exit(f"error: expected '{MECAB_VERSION}', found '{version}'")
     for name, expected in DICTIONARY_SHA256.items():
-        with open(dicdir / name, "rb") as f:
-            digest = hashlib.sha256()
-            while chunk := f.read(1 << 20):
-                digest.update(chunk)
+        digest = hashlib.sha256()
+        try:
+            with open(dicdir / name, "rb") as f:
+                while chunk := f.read(1 << 20):
+                    digest.update(chunk)
+        except OSError as e:
+            sys.exit(f"error: cannot read the dictionary (check --dicdir): {e}")
         if digest.hexdigest() != expected:
             sys.exit(f"error: {dicdir / name} is not the unidic-cwj-202512 file")
 
 
 def analyze(mecab, dicdir, text):
     """Returns (start, end, surface, known, cost, features) tuples; offsets are code points."""
-    # -r /dev/null: ignore the user's mecabrc. %ps/%pe are byte offsets within the line and do
+    # -r os.devnull: ignore the user's mecabrc. %ps/%pe are byte offsets within the line and do
     # not include skipped blanks. %H is the raw CSV (%f[n] would print values starting with
     # '*' as an empty string).
     node = "T\t%ps\t%pe\t%s\t%pw\t%H\n".replace("\t", "\\t").replace("\n", "\\n")
-    result = subprocess.run(
-        [mecab, "-r", "/dev/null", "-d", str(dicdir), "-b", str(INPUT_BUFFER_SIZE),
-         "-F", node, "-U", node, "-B", "", "-E", "EOS\\n"],
-        input=(text + "\n").encode("utf-8"), check=True, capture_output=True)
-    if result.stderr:
-        sys.exit("error: mecab: " + result.stderr.decode("utf-8", "replace"))
+    output = run_mecab(
+        mecab, "-r", os.devnull, "-d", str(dicdir), "-b", str(INPUT_BUFFER_SIZE),
+        "-F", node, "-U", node, "-B", "", "-E", "EOS\\n", stdin=(text + "\n").encode("utf-8"))
 
     lines = text.split("\n")
     line_no = line_start = 0
     tokens = []
-    for row in result.stdout.decode("utf-8").split("\n")[:-1]:
+    for row in output.split("\n")[:-1]:
+        if line_no == len(lines):
+            raise ValueError(f"unexpected mecab output: {row}")
         if row == "EOS":
             line_start += len(lines[line_no]) + 1
             line_no += 1
             continue
-        tag, start, end, status, cost, feature = row.split("\t")
+        # The status is 0 (known) or 1 (unknown); BOS, EOS and N-best nodes are not expected.
+        m = re.fullmatch(r"T\t([0-9]+)\t([0-9]+)\t([01])\t(-?[0-9]+)\t([^\t]+)", row)
+        if not m:
+            raise ValueError(f"unexpected mecab output: {row}")
+        start, end, status, cost, feature = m.groups()
         features = next(csv.reader([feature]))
-        known = {"0": True, "1": False}[status]
-        if tag != "T" or len(features) != (KNOWN_FIELDS if known else UNKNOWN_FIELDS):
+        known = status == "0"
+        if len(features) != (KNOWN_FIELDS if known else UNKNOWN_FIELDS):
             raise ValueError(f"unexpected mecab output: {row}")
         line = lines[line_no].encode("utf-8")
         start, end = (len(line[:int(b)].decode("utf-8")) + line_start for b in (start, end))
@@ -182,11 +221,7 @@ def reading_list(value):
 
 
 def render_case(case_id, text, tokens):
-    shown = escape(text)
-    if utf16_length(shown) > MAX_INPUT_DISPLAY:
-        shown = shown.encode("utf-16-le")[:MAX_INPUT_DISPLAY * 2].decode("utf-16-le")
-        shown += f"... ({utf16_length(text)} chars)"
-    out = [f"=== {case_id}", f"input: {shown}", f"finalOffset: {utf16_length(text)}",
+    out = [f"=== {case_id}", f"input: {abbreviate(text)}", f"finalOffset: {utf16_length(text)}",
            f"tokens: {len(tokens)}"]
 
     sentence_start = True
@@ -238,4 +273,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError) as e:  # invalid corpus, lone surrogate, unexpected mecab output
+        sys.exit(f"error: {e}")
