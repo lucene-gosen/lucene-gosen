@@ -10,17 +10,41 @@ final class Binary {
   static final int VERSION = 1;
   static DataOutputStream output(Path directory, String name) throws IOException {
     var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(directory.resolve(name))));
-    out.writeInt(0x55444943); // UDIC
-    out.writeInt(VERSION);
-    return out;
+    try {
+      out.writeInt(0x55444943); // UDIC
+      out.writeInt(VERSION);
+      return out;
+    } catch (Throwable e) {
+      try { out.close(); } catch (Throwable close) { e.addSuppressed(close); }
+      throw e;
+    }
   }
   static DataInputStream input(Path directory, String name) throws IOException {
     var in = new DataInputStream(new BufferedInputStream(Files.newInputStream(directory.resolve(name))));
-    if (in.readInt() != 0x55444943 || in.readInt() != VERSION) {
-      in.close();
-      throw new IOException("Unsupported UniDic format: " + name);
+    try {
+      if (in.readInt() != 0x55444943 || in.readInt() != VERSION)
+        throw new IOException("Unsupported UniDic format: " + name);
+      return in;
+    } catch (Throwable e) {
+      try { in.close(); } catch (Throwable close) { e.addSuppressed(close); }
+      throw e;
     }
-    return in;
+  }
+  static int integer(String text) throws IOException {
+    try { return Integer.parseInt(text); }
+    catch (NumberFormatException e) { throw new IOException("Invalid integer: " + text, e); }
+  }
+  static double decimal(String text) throws IOException {
+    try { return Double.parseDouble(text); }
+    catch (NumberFormatException e) { throw new IOException("Invalid weight: " + text, e); }
+  }
+  static int count(DataInputStream in, long maximum) throws IOException {
+    int count = in.readInt();
+    if (count < 0 || count > maximum) throw new IOException("Invalid record count: " + count);
+    return count;
+  }
+  static void end(DataInputStream in) throws IOException {
+    if (in.read() != -1) throw new IOException("Trailing binary data");
   }
   static void string(DataOutputStream out, String value) throws IOException {
     byte[] bytes = value.getBytes(StandardCharsets.UTF_8);

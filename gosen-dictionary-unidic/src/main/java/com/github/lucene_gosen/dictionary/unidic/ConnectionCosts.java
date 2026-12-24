@@ -8,8 +8,10 @@ import java.util.*;
 import java.util.regex.*;
 import java.util.stream.IntStream;
 
-/** Lossless weight representation. Arguments are preceding right ID, following left ID. */
-public final class ConnectionCosts {
+/** Internal format API with no compatibility guarantee.
+ * Lossless weight representation. Arguments are preceding right ID, following left ID.
+ */
+final class ConnectionCosts {
   private final int rightSize, leftSize;
   private final List<Template> templates;
   private final short[] bos;
@@ -29,13 +31,14 @@ public final class ConnectionCosts {
   /** Return number of preceding-word right IDs, including BOS.
    * @return number of preceding-word right IDs, including BOS
    */
-  public int rightSize() { return rightSize; }
+  int rightSize() { return rightSize; }
   /** Return number of following-word left IDs, including EOS.
    * @return number of following-word left IDs, including EOS
    */
-  public int leftSize() { return leftSize; }
+  int leftSize() { return leftSize; }
 
   static ConnectionCosts build(Path source) throws IOException {
+    // MeCab %L is the preceding node (right-id.def); %R is the following node (left-id.def).
     var right = ids(source.resolve("right-id.def"));
     var left = ids(source.resolve("left-id.def"));
     var sources = new ArrayList<SourceTemplate>();
@@ -65,7 +68,7 @@ public final class ConnectionCosts {
           Integer r = t.right.keys.get(key.substring(0, slash));
           Integer l = t.left.keys.get(key.substring(slash + 1));
           if (r != null && l != null) {
-            double weight = Double.parseDouble(line.substring(0, tab));
+            double weight = Binary.decimal(line.substring(0, tab));
             if (!Double.isFinite(weight)) throw new IOException("Non-finite weight");
             if (t.weights.put(((long) r << 32) | l, weight) != null) throw new IOException("Duplicate model key: " + key);
           }
@@ -88,10 +91,12 @@ public final class ConnectionCosts {
     }
     short[] bos = new short[left.size()];
     try (var ch = FileChannel.open(source.resolve("matrix.bin"))) {
-      var b = ch.map(FileChannel.MapMode.READ_ONLY, 0, ch.size()).order(ByteOrder.LITTLE_ENDIAN);
-      if (b.getChar(0) != right.size() || b.getChar(2) != left.size()
-          || ch.size() != 4L + 2L * right.size() * left.size()) throw new IOException("matrix.bin dimensions do not match IDs");
-      for (int l = 0; l < bos.length; l++) bos[l] = b.getShort(4 + 2 * right.size() * l);
+      matrixHeader(ch, right.size(), left.size());
+      var cell = ByteBuffer.allocate(2).order(ByteOrder.LITTLE_ENDIAN);
+      for (int l = 0; l < bos.length; l++) {
+        readFully(ch, cell, 4L + 2L * right.size() * l);
+        bos[l] = cell.getShort();
+      }
     }
     return new ConnectionCosts(right.size(), left.size(), templates, bos);
   }
@@ -116,7 +121,7 @@ public final class ConnectionCosts {
       boolean absent = false;
       while (m.find()) {
         if (m.group(1).charAt(0) != side) throw new IOException("Wrong template side: " + template);
-        int column = Integer.parseInt(m.group(3));
+        int column = Binary.integer(m.group(3));
         if (column >= rows.get(i).size()) throw new IOException("Missing template field: " + template);
         String value = rows.get(i).get(column);
         if (!m.group(2).isEmpty() && value.equals("*")) absent = true;
@@ -138,7 +143,7 @@ public final class ConnectionCosts {
    * @param rightId preceding word's right ID (0 is BOS)
    * @return a new array indexed by following left ID
    */
-  public short[] expandRow(int rightId) {
+  short[] expandRow(int rightId) {
     Objects.checkIndex(rightId, rightSize);
     if (rightId == 0) return bos.clone();
     double[] sums = new double[leftSize];
@@ -161,7 +166,7 @@ public final class ConnectionCosts {
    * @param leftId following word's left ID
    * @return reconstructed connection cost
    */
-  public short get(int rightId, int leftId) {
+  short get(int rightId, int leftId) {
     Objects.checkIndex(rightId, rightSize); Objects.checkIndex(leftId, leftSize);
     if (rightId == 0) return bos[leftId];
     double sum = 0;
@@ -176,28 +181,47 @@ public final class ConnectionCosts {
   /** Dense rows suitable for the 4-2 loader. Approximately 1 GiB for CWJ 202512.
    * @return new dense rows indexed by right ID, then left ID
    */
-  public short[][] expand() {
+  short[][] expand() {
     short[][] rows = new short[rightSize][];
     IntStream.range(0, rightSize).parallel().forEach(r -> rows[r] = expandRow(r));
     return rows;
   }
-  /** Verify every cell against the source MeCab matrix, without retaining dense rows.
+  /** Verify every cell against the source MeCab matrix using bounded batches of rows.
    * @param matrix source matrix.bin path
    * @return number of unequal cells
    * @throws IOException if source dimensions do not match or reading fails
    */
-  public long verify(Path matrix) throws IOException {
+  long verify(Path matrix) throws IOException {
     try (var ch = FileChannel.open(matrix)) {
-      var b = ch.map(FileChannel.MapMode.READ_ONLY, 0, ch.size()).order(ByteOrder.LITTLE_ENDIAN);
-      if (b.getChar(0) != rightSize || b.getChar(2) != leftSize || ch.size() != 4L + 2L * rightSize * leftSize)
-        throw new IOException("matrix.bin dimensions do not match");
-      return IntStream.range(0, rightSize).parallel().mapToLong(r -> {
-        short[] row = expandRow(r);
-        long bad = 0;
-        for (int l = 0; l < leftSize; l++) if (row[l] != b.getShort(4 + 2 * (l * rightSize + r))) bad++;
-        return bad;
-      }).sum();
+      matrixHeader(ch, rightSize, leftSize);
+      long bad = 0;
+      for (int first = 0; first < rightSize; first += 1024) {
+        int count = Math.min(1024, rightSize - first);
+        short[][] rows = new short[count][];
+        final int start = first;
+        IntStream.range(0, count).parallel().forEach(r -> rows[r] = expandRow(start + r));
+        var column = ByteBuffer.allocate(2 * count).order(ByteOrder.LITTLE_ENDIAN);
+        for (int l = 0; l < leftSize; l++) {
+          readFully(ch, column, 4L + 2L * ((long) l * rightSize + first));
+          for (int r = 0; r < count; r++) if (rows[r][l] != column.getShort()) bad++;
+        }
+      }
+      return bad;
     }
+  }
+  private static void readFully(FileChannel ch, ByteBuffer buffer, long position) throws IOException {
+    buffer.clear();
+    while (buffer.hasRemaining()) {
+      int n = ch.read(buffer, position + buffer.position());
+      if (n < 0) throw new EOFException("Truncated matrix.bin");
+    }
+    buffer.flip();
+  }
+  private static void matrixHeader(FileChannel ch, int right, int left) throws IOException {
+    var header = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN);
+    readFully(ch, header, 0);
+    if (header.getChar() != right || header.getChar() != left || ch.size() != 4L + 2L * right * left)
+      throw new IOException("matrix.bin dimensions do not match IDs");
   }
   /** Compare an already expanded matrix with all cells of the dense source.
    * @param matrix source matrix.bin path
@@ -205,18 +229,18 @@ public final class ConnectionCosts {
    * @return number of unequal cells
    * @throws IOException if source dimensions do not match or reading fails
    */
-  public long verifyExpanded(Path matrix, short[][] rows) throws IOException {
+  long verifyExpanded(Path matrix, short[][] rows) throws IOException {
     if (rows.length != rightSize) throw new IllegalArgumentException("Wrong row count");
     for (short[] row : rows) if (row.length != leftSize) throw new IllegalArgumentException("Wrong column count");
     try (var ch = FileChannel.open(matrix)) {
-      var b = ch.map(FileChannel.MapMode.READ_ONLY, 0, ch.size()).order(ByteOrder.LITTLE_ENDIAN);
-      if (b.getChar(0) != rightSize || b.getChar(2) != leftSize || ch.size() != 4L + 2L * rightSize * leftSize)
-        throw new IOException("matrix.bin dimensions do not match");
-      return IntStream.range(0, leftSize).parallel().mapToLong(l -> {
-        long bad = 0;
-        for (int r = 0; r < rightSize; r++) if (rows[r][l] != b.getShort(4 + 2 * (l * rightSize + r))) bad++;
-        return bad;
-      }).sum();
+      matrixHeader(ch, rightSize, leftSize);
+      var column = ByteBuffer.allocate(2 * rightSize).order(ByteOrder.LITTLE_ENDIAN);
+      long bad = 0;
+      for (int l = 0; l < leftSize; l++) {
+        readFully(ch, column, 4L + 2L * rightSize * l);
+        for (int r = 0; r < rightSize; r++) if (rows[r][l] != column.getShort()) bad++;
+      }
+      return bad;
     }
   }
   void write(Path directory) throws IOException {
@@ -242,7 +266,7 @@ public final class ConnectionCosts {
    * @return decoded connection representation
    * @throws IOException if the format is unsupported, malformed, or unreadable
    */
-  public static ConnectionCosts read(Path directory) throws IOException {
+  static ConnectionCosts read(Path directory) throws IOException {
     int nr, nl;
     var templates = new ArrayList<Template>();
     try (var in = Binary.input(directory, "connections.bin")) {
@@ -257,13 +281,24 @@ public final class ConnectionCosts {
         int[] starts = new int[size];
         for (int i = 0; i < size; i++) starts[i] = in.readInt();
         int n = in.readInt();
-        if (n < 0 || n > 100000000) throw new IOException("Invalid weight count");
+        if (n < 0 || n > 100000000 || n > Files.size(directory.resolve("connections.bin")) / 10) throw new IOException("Invalid weight count");
         char[] columns = new char[n]; double[] weights = new double[n];
         for (int i = 0; i < n; i++) columns[i] = in.readChar();
         for (int i = 0; i < n; i++) weights[i] = in.readDouble();
         if (starts[0] != 0 || starts[size - 1] != n) throw new IOException("Invalid weight offsets");
         for (int i = 1; i < size; i++) if (starts[i] < starts[i - 1] || starts[i] > n) throw new IOException("Invalid weight offsets");
         for (char id : right) if (id + 1 >= size) throw new IOException("Invalid projected ID");
+        int lookupSize = 1;
+        for (char id : left) lookupSize = Math.max(lookupSize, id + 1);
+        for (int row = 0; row + 1 < size; row++) {
+          int previous = 0;
+          for (int i = starts[row]; i < starts[row + 1]; i++) {
+            if (columns[i] == 0 || columns[i] >= lookupSize || columns[i] <= previous)
+              throw new IOException("Invalid weight column");
+            if (!Double.isFinite(weights[i])) throw new IOException("Non-finite weight");
+            previous = columns[i];
+          }
+        }
         templates.add(new Template(right, left, starts, columns, weights));
       }
       if (in.read() != -1) throw new IOException("Trailing connection data");

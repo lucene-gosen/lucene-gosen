@@ -7,10 +7,13 @@ import java.nio.file.*;
 import java.security.*;
 import java.util.*;
 
-/** Build a versioned UniDic data directory from an extracted full distribution. */
+/** Build a versioned UniDic data directory from an extracted full distribution.
+ * Format v1 assumes unidic-cwj-202512: 29 feature columns, orth equal to surface,
+ * and distribution notices in license/BSD, license/COPYING and README.md.
+ */
 public final class UnidicBuilder {
   static final List<String> SOURCES = List.of("lex.csv", "matrix.bin", "model.def", "feature.def",
-      "left-id.def", "right-id.def", "char.def", "unk.def", "license/BSD", "license/COPYING", "README.md");
+      "dicrc", "left-id.def", "right-id.def", "char.def", "unk.def", "license/BSD", "license/COPYING", "README.md");
   // UniDic CSV feature columns, excluding orth. POS/cType/cForm are grouped separately.
   private static final int[] COLUMNS = {7, 10, 6, 20, 9, 12};
 
@@ -23,6 +26,10 @@ public final class UnidicBuilder {
   public static void build(Path source, Path output, String version) throws IOException {
     if (version.isBlank() || version.contains("\n") || version.contains("\r")) throw new IOException("Invalid UniDic version");
     for (String name : SOURCES) if (!Files.isRegularFile(source.resolve(name))) throw new IOException("Missing source: " + name);
+    var config = new Properties();
+    try (var in = Files.newBufferedReader(source.resolve("dicrc"))) { config.load(in); }
+    if (Binary.integer(config.getProperty("cost-factor", "").strip()) != 700)
+      throw new IOException("Format v1 requires dicrc cost-factor = 700");
     Files.createDirectories(output);
     try (var files = Files.list(output)) {
       if (files.findAny().isPresent()) throw new IOException("Output directory must be empty: " + output);
@@ -58,7 +65,7 @@ public final class UnidicBuilder {
         if (row.size() < 25 || row.get(0).isEmpty()) throw new IOException("Invalid lex.csv row " + (count + 1));
         int left = Binary.id(row.get(1)), right = Binary.id(row.get(2));
         if (left >= leftSize || right >= rightSize) throw new IOException("Lexicon ID outside matrix");
-        int cost = Integer.parseInt(row.get(3));
+        int cost = Binary.integer(row.get(3));
         if (cost < Short.MIN_VALUE || cost > Short.MAX_VALUE) throw new IOException("Lexical cost exceeds short range");
         if (!row.get(0).equals(row.get(12))) throw new IOException("orth differs from surface at row " + (count + 1));
         surfaces.computeIfAbsent(row.get(0), k -> new ArrayList<>()).add(count);
@@ -107,7 +114,7 @@ public final class UnidicBuilder {
       var row = Binary.csv(line);
       if (row.size() < 4 || Binary.id(row.get(1)) >= leftSize || Binary.id(row.get(2)) >= rightSize)
         throw new IOException("Unknown-word ID outside matrix");
-      int cost = Integer.parseInt(row.get(3));
+      int cost = Binary.integer(row.get(3));
       if (cost < Short.MIN_VALUE || cost > Short.MAX_VALUE) throw new IOException("Unknown lexical cost exceeds short range");
     }
     Files.copy(source.resolve("unk.def"), output.resolve("unk.def"));

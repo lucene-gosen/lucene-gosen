@@ -5,7 +5,7 @@ This module builds and reads UniDic data. Analyzer SPI integration belongs to st
 
 Use JDK 21 and an extracted **full unidic-cwj-202512** distribution. The builder
 reads `lex.csv`, `matrix.bin`, `model.def`, `feature.def`, `left-id.def`,
-`right-id.def`, `char.def`, `unk.def`, `license/BSD`, `license/COPYING`, and
+`right-id.def`, `dicrc`, `char.def`, `unk.def`, `license/BSD`, `license/COPYING`, and
 `README.md`. It never opens or expands the 8 GB `matrix.def`. No data download
 occurs in this module. The source directory is read-only.
 
@@ -20,7 +20,8 @@ Both tasks rebuild `gosen-dictionary-unidic/build/dictionary`. The second also
 creates `build/libs/gosen-dictionary-unidic-data-unidic-cwj-202512.jar`, a separate
 data artifact, with resources under
 `com/github/lucene_gosen/dictionary/unidic/data/`. Use `-PunidicVersion=...` to
-record a different source version. There is no publication task yet. All generated
+record a different source version label; it does not enable other source layouts.
+There is no publication task yet. All generated
 data stay under ignored build directories. The code JAR contains no dictionary.
 
 The main class can also be called directly:
@@ -37,6 +38,13 @@ its SHA-256 in metadata. IDs in lexicon, unknown definitions, and ID tables must
 be in 0..32767; lexicon and unknown IDs must also fit the matrix dimensions.
 
 ## Format version 1
+
+Format v1 assumes the unidic-cwj-202512 layout: 29 feature columns,
+`orth == surface`, and notices at `license/BSD`, `license/COPYING`, and
+`README.md`. Other distribution layouts are not supported. The builder requires
+`dicrc` to declare `cost-factor = 700`; this validates the reconstruction scale,
+not arbitrary edits to individual non-BOS matrix cells. Full cell equality is
+checked by the opt-in real-data test.
 
 Except for the raw trie and preserved UTF-8 source files, binary files begin with
 big-endian int32 magic `0x55444943` (`UDIC`) and int32 version `1`. Integers,
@@ -60,7 +68,9 @@ All files must come from the same build.
 | `metadata.bin` | UniDic version string, int32 source count, then pairs of source-relative filename and SHA-256 hex string. Format version is in the binary header. |
 | `license/BSD`, `license/COPYING`, `license/README.md` | Verbatim distribution notices, version, and attribution; upstream has no AUTHORS file. |
 
-The retained CSV feature columns are f[0..7], f[9], f[10], f[12], f[20]. In
+`f[n]` is zero-based after the first four columns (surface, leftId, rightId,
+cost), so its zero-based CSV column is `4 + n`. The retained CSV feature columns
+are f[0..7], f[9], f[10], f[12], f[20]. In
 particular, **pron=f[9], orthBase=f[10], kana=f[20]**. The CSV and model ID
 feature layouts differ; model templates are applied only to the ID definitions.
 `orth` (f[8]) is checked against the surface and omitted. Other CSV columns are
@@ -77,6 +87,8 @@ Only weights reachable from the ID projections are retained. BOS is always read
 from `matrix.bin`; a manually edited non-BOS matrix cell cannot be represented
 by this format. No override table is included.
 
+`UnidicData` and `ConnectionCosts` are package-private internal format APIs,
+with no compatibility guarantee; the step 4-2 loader can share their package.
 `UnidicData` reads the directory and exposes entries, selected features, exact
 lookup, common-prefix lookup with UTF-16 end offsets, raw character/unknown
 sources, metadata, and `ConnectionCosts`. `get(rightId,leftId)` returns an
