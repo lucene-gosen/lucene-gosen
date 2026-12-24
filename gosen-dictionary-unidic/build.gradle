@@ -1,0 +1,32 @@
+dependencies { implementation project(':gosen-core') }
+
+def dictionaryOutput = layout.buildDirectory.dir('dictionary')
+tasks.register('compileUnidic', JavaExec) {
+  dependsOn classes
+  classpath = sourceSets.main.runtimeClasspath
+  mainClass = 'com.github.lucene_gosen.dictionary.unidic.UnidicBuilder'
+  maxHeapSize = '3g'
+  doFirst {
+    if (!project.hasProperty('unidicSource')) {
+      throw new GradleException('Specify -PunidicSource=/path/to/full/unidic')
+    }
+    delete dictionaryOutput
+    args project.property('unidicSource'), dictionaryOutput.get().asFile,
+         project.findProperty('unidicVersion') ?: 'unidic-cwj-202512'
+  }
+}
+// Data are deliberately excluded from the code JAR and ordinary builds.
+tasks.register('dictionaryJar', Jar) {
+  dependsOn compileUnidic
+  archiveBaseName = 'gosen-dictionary-unidic-data'
+  archiveVersion = project.findProperty('unidicVersion') ?: 'unidic-cwj-202512'
+  preserveFileTimestamps = false
+  reproducibleFileOrder = true
+  from(dictionaryOutput) { into 'com/github/lucene_gosen/dictionary/unidic/data' }
+}
+test {
+  maxHeapSize = '3g'
+  if (System.getProperty('unidic.source')) {
+    systemProperty 'unidic.source', System.getProperty('unidic.source')
+  }
+}

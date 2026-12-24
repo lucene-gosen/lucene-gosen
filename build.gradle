@@ -176,3 +176,10 @@ javadoc {
                  project(':gosen-lucene').sourceSets.main.allJava)
   classpath = project(':gosen-lucene').sourceSets.main.compileClasspath
 }
+
+test.dependsOn(':gosen-dictionary-unidic:test')
+
+// Explicit maintainer rebuild, matching the IPADIC dictionary entry points.
+tasks.register('rebuildUnidicDic') {
+  dependsOn ':gosen-dictionary-unidic:compileUnidic'
+}
