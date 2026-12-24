@@ -1,3 +1,5 @@
 # Golden test corpus and expected files are compared byte-for-byte (LF line endings).
 # Keep LF on checkout on every platform (e.g. Windows with core.autocrlf=true).
 gosen-lucene/src/test/resources/golden/** text eol=lf
+# A CR at the end of the shebang line breaks direct execution.
+*.py text eol=lf

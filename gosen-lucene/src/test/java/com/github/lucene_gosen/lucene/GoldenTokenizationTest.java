@@ -79,13 +79,17 @@ import org.junit.Test;
  * output is written to {@code build/golden-actual/<dictionary>/} so that it can be
  * compared with {@code diff -u}.
  *
- * <h2>Adding a dictionary (e.g. UniDic)</h2>
+ * <h2>Adding a dictionary</h2>
  *
  * Add a test method calling {@link #check(String, String, boolean)} with the new
  * dictionary name and compiled dictionary directory, then regenerate. Expected files
  * go to {@code golden/<dictionary>/katakana-compat.golden.txt} and
  * {@code golden/<dictionary>/katakana-split.golden.txt}
  * (see {@code gosen-lucene/src/test/resources/golden/README.md}).
+ *
+ * <p>This does not apply to UniDic. {@code golden/unidic/mecab-reference.golden.txt} is a
+ * reference made with MeCab, not a snapshot of the gosen output. It is not read by this test and
+ * {@code GOSEN_GOLDEN_UPDATE} does not update it; the README describes how it is generated.
  */
 public class GoldenTokenizationTest {
 
@@ -141,9 +145,9 @@ public class GoldenTokenizationTest {
     unescape("\\u30G0");
   }
 
-  // Placeholder: UniDic is not supported yet. When it is, add
-  //   check("unidic", UNIDIC_DIR, false);  check("unidic", UNIDIC_DIR, true);
-  // and regenerate to create golden/unidic/*.golden.txt.
+  // There is no UniDic test yet. golden/unidic/ holds a MeCab reference, which is not created or
+  // updated with GOSEN_GOLDEN_UPDATE. How the UniDic support is compared with it is decided when
+  // that support is added; see golden/README.md.
 
   // ---------------------------------------------------------------------------------------------
 
