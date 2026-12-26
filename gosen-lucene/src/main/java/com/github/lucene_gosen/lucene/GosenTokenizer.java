@@ -18,6 +18,7 @@
 package com.github.lucene_gosen.lucene;
 
 import java.io.IOException;
+import java.util.Objects;
 
 import com.github.lucene_gosen.core.TokenCursor;
 import com.github.lucene_gosen.dictionary.ipadic.SenFactory;
@@ -100,15 +101,25 @@ public final class GosenTokenizer extends Tokenizer {
   }
 
   /**
+   * Create a new GosenTokenizer for any opened dictionary with the default AttributeFactory.
+   *
+   * @param filter stream filter, or null
+   * @param tokenizer core tokenizer with the opened dictionary, not null
+   */
+  public GosenTokenizer(StreamFilter filter, com.github.lucene_gosen.core.dictionary.Tokenizer tokenizer) {
+    this(DEFAULT_TOKEN_ATTRIBUTE_FACTORY, filter, tokenizer);
+  }
+
+  /**
    * Create a new GosenTokenizer for any opened dictionary, for example UniDic.
    *
    * @param factory the AttributeFactory to use
    * @param filter stream filter, or null
-   * @param tokenizer core tokenizer with the opened dictionary
+   * @param tokenizer core tokenizer with the opened dictionary, not null
    */
   public GosenTokenizer(AttributeFactory factory, StreamFilter filter,
       com.github.lucene_gosen.core.dictionary.Tokenizer tokenizer) {
-    this(factory, filter, new TextTokenizer(tokenizer));
+    this(factory, filter, new TextTokenizer(Objects.requireNonNull(tokenizer, "tokenizer")));
   }
 
   private GosenTokenizer(AttributeFactory factory, StreamFilter filter, TextTokenizer tokenizer) {

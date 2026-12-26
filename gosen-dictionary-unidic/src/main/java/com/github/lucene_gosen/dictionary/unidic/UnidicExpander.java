@@ -12,13 +12,14 @@ public final class UnidicExpander {
    * @throws IOException if the dictionary is invalid or I/O fails
    */
   public static void expand(Path dictionary, Path output) throws IOException {
-    var source = UnidicSource.directory(dictionary);
-    var matrix = ConnectionCosts.read(source).expandShared();
+    // Expanding is expensive, so reject the output directory first.
     Files.createDirectories(output);
-    List<Path> files;
     try (var existing = Files.list(output)) {
       if (existing.findAny().isPresent()) throw new IOException("Output directory must be empty: " + output);
     }
+    var source = UnidicSource.directory(dictionary);
+    var matrix = ConnectionCosts.read(source).expandShared();
+    List<Path> files;
     try (var paths = Files.walk(dictionary)) { files = paths.filter(Files::isRegularFile).toList(); }
     for (Path file : files) {
       Path target = output.resolve(dictionary.relativize(file).toString());

@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 import org.apache.lucene.analysis.CharArraySet;
@@ -134,7 +135,7 @@ public class GosenAnalyzer extends StopwordAnalyzerBase {
    * @param stopwords         a stopword set: words matching these words will be removed from the stream.
    * @param stoptags          a stoptags set: words containing these parts of speech will be removed from the stream.
    * @param stemExclusionSet  a stemming exclusion set, see the constructor above
-   * @param tokenizer         core tokenizer with the opened dictionary. It is shared by all threads
+   * @param tokenizer         core tokenizer with the opened dictionary, not null. It is shared by all threads
    *                          that use this analyzer, so it must be safe for concurrent use.
    */
   public GosenAnalyzer(CharArraySet stopwords, Set<String> stoptags, CharArraySet stemExclusionSet,
@@ -143,8 +144,8 @@ public class GosenAnalyzer extends StopwordAnalyzerBase {
     this.stoptags = stoptags;
     this.stemExclusionSet = stemExclusionSet;
     this.dictionaryDir = null;
+    this.dictionaryTokenizer = Objects.requireNonNull(tokenizer, "tokenizer");
     this.tokenizeUnknownKatakana = tokenizer.isTokenizeUnknownKatakan();
-    this.dictionaryTokenizer = tokenizer;
   }
 
   /**
@@ -164,7 +165,7 @@ public class GosenAnalyzer extends StopwordAnalyzerBase {
   protected TokenStreamComponents createComponents(String field) {
     Tokenizer tokenizer = dictionaryTokenizer == null
         ? new GosenTokenizer(null, dictionaryDir, tokenizeUnknownKatakana)
-        : new GosenTokenizer(TokenStream.DEFAULT_TOKEN_ATTRIBUTE_FACTORY, null, dictionaryTokenizer);
+        : new GosenTokenizer(null, dictionaryTokenizer);
     TokenStream stream = new GosenWidthFilter(tokenizer);
     stream = new GosenPunctuationFilter(stream);
     stream = new GosenPartOfSpeechStopFilter(stream, stoptags);

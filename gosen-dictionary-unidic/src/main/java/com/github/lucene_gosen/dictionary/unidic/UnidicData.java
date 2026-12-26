@@ -108,17 +108,32 @@ final class UnidicData {
     if (table.getInt() != count) throw new IOException("Invalid table count: " + name);
     return table.slice().asReadOnlyBuffer();
   }
-  /** Every surface must have one terminal, so that a lookup never leaves the index. */
+  /** Check the structure written by TrieBuilder, so that a lookup never leaves the trie or
+   * the index: node 0 is the root, a free node is 0/0, and every other node has the base of
+   * its parent as check. A node holds its own base, or a surface if it is a terminal.
+   */
   private void checkTrie() throws IOException {
-    var seen = new BitSet(offsets.length - 1);
-    for (int node = 0; node < trie.limit() / 2; node++) {
-      int value = trie.get(2 * node);
-      if (value >= 0 || trie.get(2 * node + 1) != node) continue;
-      int surface = -value - 1;
-      if (surface >= offsets.length - 1 || seen.get(surface)) throw new IOException("Invalid trie terminal");
-      seen.set(surface);
+    int nodes = trie.limit() / 2;
+    var bases = new BitSet(nodes);
+    var surfaces = new BitSet(offsets.length - 1);
+    for (int node = 0; node < nodes; node++) {
+      int value = trie.get(2 * node), check = trie.get(2 * node + 1);
+      if (check < 0 || check >= nodes || (node == 0 && check != 0)) throw new IOException("Invalid trie check");
+      if (node > 0 && check == 0 && value == 0) continue;
+      if (node > 0 && value < 0) {
+        int surface = -value - 1;
+        if (check != node || surface >= offsets.length - 1 || surfaces.get(surface)) throw new IOException("Invalid trie terminal");
+        surfaces.set(surface);
+      } else {
+        if (value < 1 || value >= nodes || bases.get(value)) throw new IOException(node == 0 ? "Invalid trie root" : "Invalid trie base");
+        bases.set(value);
+      }
     }
-    if (seen.cardinality() != offsets.length - 1) throw new IOException("Trie does not cover the entry index");
+    if (surfaces.cardinality() != offsets.length - 1) throw new IOException("Trie does not cover the entry index");
+    for (int node = 1; node < nodes; node++) {
+      int check = trie.get(2 * node + 1);
+      if (check == 0 ? trie.get(2 * node) != 0 : !bases.get(check)) throw new IOException("Trie node without a parent");
+    }
   }
   /** Reject entries that would read outside the connection matrix. */
   void checkConnectionIds(int leftSize, int rightSize) throws IOException {
@@ -194,7 +209,7 @@ final class UnidicData {
     int base = trie.get(0);
     for (int length = 1; text.hasNext(); length++) {
       long node = (long) base + text.next() + 1;
-      if (2 * node + 1 >= trie.limit() || trie.get((int) (2 * node + 1)) != base) break;
+      if (node < 0 || 2 * node + 1 >= trie.limit() || trie.get((int) (2 * node + 1)) != base) break;
       base = trie.get((int) (2 * node));
       if (base < 0 || 2L * base + 1 >= trie.limit()) break;
       int value = trie.get(2 * base);

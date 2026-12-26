@@ -118,10 +118,11 @@ public class Viterbi {
     }
     Candidate unknownNode = tokenizer.getUnknownCandidate(surface, iterator.origin(), constraint.length,
         constraint.length + iterator.skippedCharCount());
+    // Same conjugation as other unknown words of the dictionary: null for IPADIC, "*" for UniDic.
+    Morpheme unknown = unknownNode.morpheme();
     unknownNode = unknownNode.withMorpheme(new Morpheme(
-        unknownNode.morpheme().getPartOfSpeech(), null, null, "*",
-        new String[] { constraint.text }, new String[0],
-        unknownNode.morpheme().getAdditionalInformation()));
+        unknown.getPartOfSpeech(), unknown.getConjugationalType(), unknown.getConjugationalForm(), "*",
+        new String[] { constraint.text }, new String[0], unknown.getAdditionalInformation()));
     return List.of(unknownNode);
   }
 

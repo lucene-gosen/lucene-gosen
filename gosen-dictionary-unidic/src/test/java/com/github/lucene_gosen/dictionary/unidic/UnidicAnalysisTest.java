@@ -6,9 +6,10 @@ import org.junit.*;
 import org.junit.rules.TemporaryFolder;
 import java.io.*;
 import java.net.*;
-import java.nio.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.*;
 import java.util.stream.Collectors;
 import static org.junit.Assert.*;
 
@@ -18,65 +19,15 @@ public class UnidicAnalysisTest {
   private Path built;
   private UnidicDictionary dictionary;
 
-  /** IDs 1 to 4; 3 and 4 have equal costs. All costs are 0 except 1 -> 2 (-70). */
   @Before public void build() throws IOException {
-    Path p = temporary.newFolder().toPath();
-    Files.createDirectory(p.resolve("license"));
-    Files.writeString(p.resolve("license/BSD"), "BSD\n");
-    Files.writeString(p.resolve("license/COPYING"), "COPYING\n");
-    Files.writeString(p.resolve("README.md"), "README\n");
-    Files.writeString(p.resolve("dicrc"), "cost-factor = 700\n");
-    Files.writeString(p.resolve("char.def"), """
-        # name invoke group length
-        DEFAULT  0 1 0  # comment
-        SPACE    0 1 0
-        KANJI    0 0 2
-        ALPHA    1 1 0
-        KATAKANA 1 1 3
-        NUMBER   0 1 0
-        0x0020 SPACE
-        0x0041..0x005A ALPHA
-        0x0061..0x007A ALPHA
-        0x30A1..0x30FF KATAKANA
-        0x4E00..0x9FA5 KANJI
-        0x4E00 NUMBER KANJI
-        0x4E8C NUMBER KANJI
-        """);
-    Files.writeString(p.resolve("unk.def"), """
-        DEFAULT,1,1,3000,補助記号,一般,*,*,*,*
-        SPACE,1,1,3000,補助記号,空白,*,*,*,*
-        KANJI,1,1,5000,名詞,普通名詞,一般,*,*,*
-        KANJI,1,1,6000,名詞,固有名詞,一般,*,*,*
-        ALPHA,1,1,4000,名詞,普通名詞,一般,*,*,*
-        KATAKANA,1,1,4000,名詞,普通名詞,一般,*,*,*
-        NUMBER,1,1,4000,名詞,数詞,*,*,*,*
-        """);
-    Files.writeString(p.resolve("feature.def"), "BIGRAM A:%L[0]/%R[0]\n");
-    String ids = "0 BOS/EOS\n1 N\n2 V\n3 X\n4 Y\n";
-    Files.writeString(p.resolve("right-id.def"), ids);
-    Files.writeString(p.resolve("left-id.def"), ids);
-    Files.writeString(p.resolve("model.def"), "0.1\tA:N/V\n");
-    var matrix = ByteBuffer.allocate(4 + 2 * 25).order(ByteOrder.LITTLE_ENDIAN);
-    matrix.putShort((short) 5).putShort((short) 5);
-    for (int l = 0; l < 5; l++) for (int r = 0; r < 5; r++) matrix.putShort((short) (r == 1 && l == 2 ? -70 : 0));
-    Files.write(p.resolve("matrix.bin"), matrix.array());
-    Files.writeString(p.resolve("lex.csv"),
-        row("走ら", 2, 100, "動詞,一般,*,*,五段-ラ行,未然形-一般", "ハシル", "走る", "ハシラ", "走る", "ハシラ")
-        + row("これ", 1, 100, "代名詞,*,*,*,*,*", "コレ", "此れ", "コレ", "これ", "コレ")
-        + row("これ", 1, 100, "感動詞,一般,*,*,*,*", "コレ", "これ-second", "コレ", "これ", "コレ")
-        + row("。", 1, 100, "補助記号,句点,*,*,*,*", "*", "。", "*", "。", "*")
-        + row("テスト", 1, 100, "名詞,普通名詞,サ変可能,*,*,*", "テスト", "テスト-test", "テスト", "テスト", "テスト")
-        + row("a", 1, 9000, "記号,文字,*,*,*,*", "エー", "Ａ", "エー", "a", "エー"));
     built = temporary.newFolder().toPath();
-    UnidicBuilder.build(p, built, "fixture");
+    UnidicTestDictionary.build(temporary.newFolder().toPath(), built);
     dictionary = UnidicDictionaryLoader.fromDirectory(built).load();
   }
-  private static String row(String surface, int id, int cost, String pos, String lForm, String lemma,
-      String pron, String orthBase, String kana) {
-    String[] f = new String[29]; Arrays.fill(f, "*");
-    System.arraycopy(pos.split(","), 0, f, 0, 6);
-    f[6] = lForm; f[7] = lemma; f[8] = surface; f[9] = pron; f[10] = orthBase; f[20] = kana;
-    return surface + "," + id + "," + id + "," + cost + "," + String.join(",", f) + "\n";
+  private void assertRejected(String message, Path directory, String name, byte[] contents) throws IOException {
+    Path damaged = temporary.newFolder().toPath();
+    UnidicTestDictionary.copyWith(directory, damaged, name, contents);
+    assertThrows(message, IOException.class, () -> UnidicDictionaryLoader.fromDirectory(damaged).load());
   }
   private static List<Token> tokens(UnidicDictionary dictionary, String text, boolean split) {
     return new TextTokenizer(new UnidicTokenizer(dictionary, split)).tokenize(text);
@@ -85,7 +36,8 @@ public class UnidicAnalysisTest {
     return tokens(dictionary, text, split).stream().map(Token::getSurface).collect(Collectors.joining("/"));
   }
   /** Lengths of the candidates at the start of the text, in lookup order. */
-  private List<Integer> lengths(String text, boolean split) {
+  private List<Integer> lengths(String text, boolean split) { return lengths(dictionary, text, split); }
+  private static List<Integer> lengths(UnidicDictionary dictionary, String text, boolean split) {
     var iterator = new Sentence(text).iterator();
     assertTrue(iterator.hasNextOrigin());
     iterator.nextOrigin();
@@ -128,6 +80,23 @@ public class UnidicAnalysisTest {
     assertEquals(List.of(25), lengths("Z".repeat(25), false));
     assertEquals(List.of(1), lengths("Z".repeat(26), false));
   }
+  /** A group that is too long is not a candidate, so a fixed length equal to it is not a repetition. */
+  @Test public void fixedLengthsBeyondTheGroupingLimit() throws Exception {
+    Path directory = temporary.newFolder().toPath();
+    String chars = Files.readString(built.resolve("char.def")).replace("KATAKANA 1 1 3", "KATAKANA 1 1 30");
+    UnidicTestDictionary.copyWith(built, directory, "char.def", chars.getBytes(StandardCharsets.UTF_8));
+    var custom = UnidicDictionaryLoader.fromDirectory(directory).load();
+    assertEquals(lengthsUpTo(24, 25), lengths(custom, "ア".repeat(25), false)); // the group, not repeated
+    assertEquals(lengthsUpTo(26), lengths(custom, "ア".repeat(26), false));
+    assertEquals(lengthsUpTo(30), lengths(custom, "ア".repeat(40), false));
+  }
+  /** The given first lengths, then 1 to last. */
+  private static List<Integer> lengthsUpTo(int last, int... first) {
+    var result = new ArrayList<Integer>();
+    for (int length : first) result.add(length);
+    for (int length = 1; length <= last; length++) result.add(length);
+    return result;
+  }
   @Test public void splitOptionMakesSingleKatakanaWithoutDictionaryWord() {
     assertEquals(List.of(1), lengths("アイウエ", true));
     assertEquals(List.of(3), lengths("テスト", true));
@@ -157,6 +126,41 @@ public class UnidicAnalysisTest {
     assertEquals("山川", tokens.get(1).getSurface());
     assertEquals("名詞-普通名詞-一般", tokens.get(1).getMorpheme().getPartOfSpeech());
     assertEquals(List.of("ヤマカワ"), tokens.get(1).getMorpheme().getReadings());
+    assertEquals("*", tokens.get(1).getMorpheme().getConjugationalType());
+    assertEquals("*", tokens.get(1).getMorpheme().getConjugationalForm());
+  }
+  /** "*" is a character of the text here, not a missing value. */
+  @Test public void asteriskInText() {
+    var tokens = tokens(dictionary, "2*3＊", false);
+    assertEquals(List.of("2", "*", "3", "＊"), tokens.stream().map(Token::getSurface).toList());
+    assertEquals(new Morpheme("補助記号-一般", "*", "*", "*", List.of(), List.of(), null, "＊", "*", "", "", ""),
+        tokens.get(1).getMorpheme());
+    // Unknown words: basicForm "*" stands for the surface, and orthBase is empty.
+    for (int i : new int[]{0, 2, 3}) {
+      assertEquals("*", tokens.get(i).getMorpheme().getBasicForm());
+      assertEquals("", tokens.get(i).getMorpheme().getOrthBase());
+    }
+  }
+  @Test public void tokenizerCanBeSharedByThreads() throws Exception {
+    var shared = new UnidicTokenizer(dictionary, false);
+    var texts = List.of("これ走ら。", "アイウ山川", "2*3 Lucene", "テスト一二山a");
+    var expected = texts.stream().map(text -> new TextTokenizer(shared).tokenize(text)).toList();
+    int threads = 8;
+    var start = new CyclicBarrier(threads);
+    try (var executor = Executors.newFixedThreadPool(threads)) {
+      var results = new ArrayList<Future<?>>();
+      for (int t = 0; t < threads; t++) {
+        int first = t;
+        results.add(executor.submit(() -> {
+          var text = new TextTokenizer(shared);
+          start.await(30, TimeUnit.SECONDS);
+          for (int i = first; i < first + 2000; i++)
+            assertEquals(expected.get(i % texts.size()), text.tokenize(texts.get(i % texts.size())));
+          return null;
+        }));
+      }
+      for (var result : results) result.get();
+    }
   }
 
   @Test public void allSourcesGiveTheSameDictionary() throws Exception {
@@ -193,33 +197,46 @@ public class UnidicAnalysisTest {
   @Test public void expandedMatrixIsValidated() throws Exception {
     Path expanded = temporary.newFolder().toPath();
     UnidicExpander.expand(built, expanded);
-    assertThrows(IOException.class, () -> UnidicExpander.expand(built, expanded));
-    Path file = expanded.resolve(ConnectionMatrix.FILE);
-    byte[] original = Files.readAllBytes(file);
+    // The output directory is checked before the dictionary is read.
+    var e = assertThrows(IOException.class, () -> UnidicExpander.expand(built.resolve("missing"), expanded));
+    assertTrue(e.getMessage(), e.getMessage().startsWith("Output directory must be empty"));
+    byte[] original = Files.readAllBytes(expanded.resolve(ConnectionMatrix.FILE));
     // magic, build digest, dimensions, row reference, length
     for (int at : new int[]{0, 8, 40, 44, 48, 52, 56}) {
       byte[] bytes = original.clone(); bytes[at] ^= 0x7F;
-      Files.write(file, bytes);
-      assertThrows("byte " + at, IOException.class, () -> UnidicDictionaryLoader.fromDirectory(expanded).load());
+      assertRejected("byte " + at, expanded, ConnectionMatrix.FILE, bytes);
     }
-    for (int length : new int[]{10, 60, original.length - 1, original.length + 1}) {
-      Files.write(file, Arrays.copyOf(original, length));
-      assertThrows("length " + length, IOException.class, () -> UnidicDictionaryLoader.fromDirectory(expanded).load());
-    }
+    for (int length : new int[]{10, 60, original.length - 1, original.length + 1})
+      assertRejected("length " + length, expanded, ConnectionMatrix.FILE, Arrays.copyOf(original, length));
   }
   @Test public void invalidDefinitionsAreRejected() throws Exception {
     String chars = Files.readString(built.resolve("char.def")), unk = Files.readString(built.resolve("unk.def"));
     for (String bad : List.of("0x0020 MISSING", "0x0030..0x0020 SPACE", "0x110000 SPACE", "0xZZ SPACE", "0x0020",
-        "OTHER 1 1", "OTHER 2 1 0", "OTHER 1 1 -1", "SPACE 0 1 0", "OTHER 0 1 0")) {
-      Files.writeString(built.resolve("char.def"), chars + bad + "\n");
-      assertThrows(bad, IOException.class, () -> UnidicDictionaryLoader.fromDirectory(built).load());
-    }
+        "OTHER 1 1", "OTHER 2 1 0", "OTHER 1 1 -1", "SPACE 0 1 0", "OTHER 0 1 0"))
+      assertRejected(bad, built, "char.def", (chars + bad + "\n").getBytes(StandardCharsets.UTF_8));
     assertThrows(IOException.class, () -> new CharacterDefinitions("SPACE 0 1 0\n"));
-    Files.writeString(built.resolve("char.def"), chars);
-    for (String bad : List.of("DEFAULT,1,1,0,補助記号", "DEFAULT,5,1,0,a,*,*,*,*,*", "DEFAULT,1,5,0,a,*,*,*,*,*", "DEFAULT,1,1,40000,a,*,*,*,*,*")) {
-      Files.writeString(built.resolve("unk.def"), unk + bad + "\n");
-      assertThrows(bad, IOException.class, () -> UnidicDictionaryLoader.fromDirectory(built).load());
+    for (String bad : List.of("DEFAULT,1,1,0,補助記号", "DEFAULT,5,1,0,a,*,*,*,*,*", "DEFAULT,1,5,0,a,*,*,*,*,*", "DEFAULT,1,1,40000,a,*,*,*,*,*"))
+      assertRejected(bad, built, "unk.def", (unk + bad + "\n").getBytes(StandardCharsets.UTF_8));
+  }
+  @Test public void invalidCharacterCodesAreRejected() throws Exception {
+    String category = "DEFAULT 0 1 0\n";
+    for (String code : List.of("0x", "0xZZ", "0x0020..0x", "0x100000000")) {
+      var e = assertThrows(code, IOException.class, () -> new CharacterDefinitions(category + code + " DEFAULT\n"));
+      assertTrue(code, e.getCause() instanceof NumberFormatException);
     }
+    for (String code : List.of("0x+0020", "0x-0020", "0x10000", "0x0020..", "0x0020..x", "0x0020..0030"))
+      assertThrows(code, IOException.class, () -> new CharacterDefinitions(category + code + " DEFAULT\n"));
+    assertEquals("DEFAULT", new CharacterDefinitions(category + "0x0000..0xFFFF DEFAULT\n").get(0xFFFF).name());
+  }
+  @Test public void atMost31CategoriesAreAccepted() throws Exception {
+    var text = new StringBuilder("DEFAULT 0 1 0\n");
+    for (int i = 1; i < 31; i++) text.append("C").append(i).append(" 0 1 0\n");
+    var characters = new CharacterDefinitions(text + "0x0041 C30\n0x0042 C29 C30\n0x0043 C29\n");
+    assertEquals(31, characters.names().size());
+    assertEquals("C30", characters.get('A').name());
+    assertTrue(characters.get('A').isKindOf(characters.get('B')));
+    assertFalse(characters.get('A').isKindOf(characters.get('C')));
+    assertThrows(IOException.class, () -> new CharacterDefinitions(text + "C31 0 1 0\n"));
   }
 
   @Test public void partOfSpeechMapper() {
@@ -229,7 +246,13 @@ public class UnidicAnalysisTest {
     assertEquals("動詞-一般", verb.label());
     assertEquals(new PartOfSpeech(List.of("名詞", "固有名詞", "人名", "姓")), mapper.map("名詞,固有名詞,人名,姓"));
     assertEquals("助動詞", mapper.map("助動詞,*,*,*,助動詞-タ,終止形-一般").label());
-    assertThrows(IllegalArgumentException.class, () -> mapper.map("名詞"));
+    for (String columns : List.of("", "名詞", "名詞,固有名詞,人名", "名詞,固有名詞,人名,姓,*", "名詞,固有名詞,人名,姓,*,*,*"))
+      assertThrows(columns, IllegalArgumentException.class, () -> mapper.map(columns));
+    // No level has a value.
+    for (String columns : List.of("*,*,*,*", "*,*,*,*,*,*")) {
+      assertEquals(new PartOfSpeech(List.of()), mapper.map(columns));
+      assertEquals("", mapper.map(columns).label());
+    }
   }
   @Test public void defaultStopTags() {
     var tags = UnidicStopTags.getDefault();

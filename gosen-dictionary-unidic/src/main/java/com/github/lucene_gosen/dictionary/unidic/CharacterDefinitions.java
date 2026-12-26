@@ -48,11 +48,14 @@ final class CharacterDefinitions {
     return value == 1;
   }
   private static int codeUnit(String text) throws IOException {
-    try {
-      int value = Integer.parseInt(text.substring(2), 16);
-      if (text.startsWith("0x") && value >= 0 && value <= 0xFFFF) return value;
-    } catch (IndexOutOfBoundsException | NumberFormatException e) { /* rejected below */ }
-    throw new IOException("Invalid char.def code: " + text);
+    // parseInt would accept a sign.
+    if (!text.startsWith("0x") || text.startsWith("+", 2) || text.startsWith("-", 2))
+      throw new IOException("Invalid char.def code: " + text);
+    int value;
+    try { value = Integer.parseInt(text.substring(2), 16); }
+    catch (NumberFormatException e) { throw new IOException("Invalid char.def code: " + text, e); }
+    if (value > 0xFFFF) throw new IOException("Invalid char.def code: " + text);
+    return value;
   }
   private static Category combine(Map<String, Category> categories, List<String> names) throws IOException {
     int types = 0;

@@ -172,63 +172,62 @@ public class UnidicBuilderTest {
     assertThrows(IOException.class, () -> ConnectionCosts.build(source));
   }
   private static UnidicData data(Path directory) throws IOException { return new UnidicData(UnidicSource.directory(directory)); }
-  private static void putInt(Path file, int offset, int value) throws IOException {
-    byte[] bytes = Files.readAllBytes(file);
+  private static byte[] withInt(byte[] original, int offset, int value) {
+    byte[] bytes = original.clone();
     ByteBuffer.wrap(bytes).putInt(offset, value);
-    Files.write(file, bytes);
+    return bytes;
+  }
+  /** Loads a new copy each time; loading maps the files, see copyWith. */
+  private void assertRejected(Path dictionary, String name, byte[] contents) throws IOException {
+    Path damaged = temporary.newFolder().toPath();
+    UnidicTestDictionary.copyWith(dictionary, damaged, name, contents);
+    assertThrows(name, IOException.class, () -> UnidicDictionaryLoader.fromDirectory(damaged).load());
   }
   @Test public void corruptTablesAreRejected() throws Exception {
-    Path source = fixture(), output = temporary.newFolder().toPath();
-    UnidicBuilder.build(source, output, "fixture");
+    Path output = temporary.newFolder().toPath();
+    UnidicBuilder.build(fixture(), output, "fixture");
     for (String name : List.of("metadata.bin", "index.bin", "entries.bin", "features.bin", "strings.bin", "pos.bin", "connections.bin", "bos.bin")) {
-      Path file = output.resolve(name);
-      byte[] original = Files.readAllBytes(file);
-      Files.write(file, new byte[]{1}, StandardOpenOption.APPEND);
-      assertThrows(name, IOException.class, () -> UnidicDictionaryLoader.fromDirectory(output).load());
-      Files.write(file, original);
-      Files.write(file, Arrays.copyOf(original, original.length - 1));
-      assertThrows(name, IOException.class, () -> UnidicDictionaryLoader.fromDirectory(output).load());
-      Files.write(file, original);
+      byte[] original = Files.readAllBytes(output.resolve(name));
+      byte[] longer = Arrays.copyOf(original, original.length + 1);
+      longer[original.length] = 1;
+      assertRejected(output, name, longer);
+      assertRejected(output, name, Arrays.copyOf(original, original.length - 1));
     }
     for (String name : List.of("index.bin", "strings.bin", "pos.bin")) {
-      Path file = output.resolve(name);
-      byte[] original = Files.readAllBytes(file);
-      for (int value : new int[]{-1, Integer.MAX_VALUE}) {
-        putInt(file, 8, value);
-        assertThrows(name, IOException.class, () -> UnidicDictionaryLoader.fromDirectory(output).load());
-      }
-      Files.write(file, original);
+      byte[] original = Files.readAllBytes(output.resolve(name));
+      for (int value : new int[]{-1, Integer.MAX_VALUE}) assertRejected(output, name, withInt(original, 8, value));
     }
-    Path features = output.resolve("features.bin");
-    byte[] original = Files.readAllBytes(features);
-    for (int offset : new int[]{12, 16}) for (int value : new int[]{-1, Integer.MAX_VALUE}) {
-      putInt(features, offset, value);
-      assertThrows(IOException.class, () -> UnidicDictionaryLoader.fromDirectory(output).load());
-      Files.write(features, original);
-    }
-    Path trie = output.resolve("trie.bin");
-    for (byte[] bytes : List.of(new byte[0], new byte[3], new byte[8])) {
-      Files.write(trie, bytes);
-      assertThrows(IOException.class, () -> UnidicDictionaryLoader.fromDirectory(output).load());
-    }
+    byte[] features = Files.readAllBytes(output.resolve("features.bin"));
+    for (int offset : new int[]{12, 16}) for (int value : new int[]{-1, Integer.MAX_VALUE})
+      assertRejected(output, "features.bin", withInt(features, offset, value));
+    for (int length : new int[]{0, 3, 8}) assertRejected(output, "trie.bin", new byte[length]);
   }
   @Test public void referencesThatWouldFailDuringLookupAreRejected() throws Exception {
     Path output = temporary.newFolder().toPath();
     UnidicBuilder.build(fixture(), output, "fixture");
-    Path entries = output.resolve("entries.bin");
-    byte[] original = Files.readAllBytes(entries);
-    for (int ids : new int[]{0x7FFF0001, 0x00017FFF, 0xFFFF0001}) { // left ID, right ID
-      putInt(entries, 12, ids);
-      assertThrows(IOException.class, () -> UnidicDictionaryLoader.fromDirectory(output).load());
-      Files.write(entries, original);
-    }
-    byte[] nodes = Files.readAllBytes(output.resolve("trie.bin"));
-    var ints = ByteBuffer.wrap(nodes);
-    int terminal = 0;
-    while (ints.getInt(terminal) >= 0) terminal += 8;
-    ints.putInt(terminal, -1000);
-    Files.write(output.resolve("trie.bin"), nodes);
-    assertThrows(IOException.class, () -> UnidicDictionaryLoader.fromDirectory(output).load());
+    byte[] entries = Files.readAllBytes(output.resolve("entries.bin"));
+    for (int ids : new int[]{0x7FFF0001, 0x00017FFF, 0xFFFF0001}) // left ID, right ID
+      assertRejected(output, "entries.bin", withInt(entries, 12, ids));
+  }
+  @Test public void corruptTrieIsRejected() throws Exception {
+    Path output = temporary.newFolder().toPath();
+    UnidicBuilder.build(fixture(), output, "fixture");
+    byte[] trie = Files.readAllBytes(output.resolve("trie.bin"));
+    var ints = ByteBuffer.wrap(trie).asIntBuffer();
+    int nodes = trie.length / 8;
+    // Root base: negative, out of range, or inside the trie but wrong.
+    for (int base : new int[]{-100, Integer.MIN_VALUE, 0, 2, nodes, Integer.MAX_VALUE})
+      assertRejected(output, "trie.bin", withInt(trie, 0, base));
+    // With check 1, a negative root also looks like a node that is not a terminal.
+    assertRejected(output, "trie.bin", withInt(withInt(trie, 0, -100000), 4, 1));
+    int terminal = 1, inner = 1, free = 1;
+    while (ints.get(2 * terminal) >= 0) terminal++;
+    while (ints.get(2 * inner) <= 0) inner++;
+    while (ints.get(2 * free + 1) != 0) free++;
+    for (int value : new int[]{-1000, Integer.MIN_VALUE}) assertRejected(output, "trie.bin", withInt(trie, 8 * terminal, value));
+    for (int value : new int[]{-1, 1, nodes, Integer.MAX_VALUE}) assertRejected(output, "trie.bin", withInt(trie, 8 * inner, value));
+    for (int check : new int[]{-1, 0, nodes - 1, nodes}) assertRejected(output, "trie.bin", withInt(trie, 8 * inner + 4, check));
+    assertRejected(output, "trie.bin", withInt(trie, 8 * free, nodes - 1));
   }
   @Test public void corruptConnectionWeightsAreRejected() throws Exception {
     Path source = fixture(), output = temporary.newFolder().toPath();

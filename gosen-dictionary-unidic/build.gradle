@@ -1,3 +1,5 @@
+apply plugin: 'java-test-fixtures'
+
 dependencies { api project(':gosen-core') }
 
 def dictionaryOutput = layout.buildDirectory.dir('dictionary')

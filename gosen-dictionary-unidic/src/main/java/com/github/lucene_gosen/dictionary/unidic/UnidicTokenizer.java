@@ -70,8 +70,10 @@ public final class UnidicTokenizer extends Tokenizer {
     if (first.group() && !split) {
       int last = 0;
       while (last + 1 < count && categories[last].isKindOf(categories[last + 1])) last++;
-      if (last <= MAX_GROUPING) add(result, first, origin, ends[last], skipped);
-      grouped = last;
+      if (last <= MAX_GROUPING) {
+        add(result, first, origin, ends[last], skipped);
+        grouped = last;
+      }
     }
     for (int i = 0; i < first.length() && !split; i++) {
       if (i == grouped) break; // same word as the group

@@ -141,8 +141,9 @@ from `matrix.bin`; a manually edited non-BOS matrix cell cannot be represented
 by this format. No override table is included.
 
 The classes that read the format are package-private, with no compatibility guarantee.
-Loading checks the references between the files, so a damaged file fails to load instead of
-failing during analysis. The builder and full-data test use `-Xmx3g`.
+Loading checks file sizes, the trie structure and all references between the files, so that
+analysis never reads outside a table. There is no checksum: changed costs or strings that are
+still valid are not detected. The builder and full-data test use `-Xmx3g`.
 
 ## Validation
 

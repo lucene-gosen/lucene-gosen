@@ -8,6 +8,7 @@ dependencies {
 
   testImplementation project(':gosen-dictionary-unidic')
   testImplementation testFixtures(project(':gosen-core'))
+  testImplementation testFixtures(project(':gosen-dictionary-unidic'))
   testImplementation "org.apache.lucene:lucene-test-framework:${luceneVersion}"
   testImplementation "com.carrotsearch.randomizedtesting:randomizedtesting-runner:${randomizedrunnerVersion}"
 }

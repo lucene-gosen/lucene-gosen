@@ -135,6 +135,7 @@ public class TestGosenAnalyzer extends BaseTokenStreamTestCase {
   }
 
   /** The constructor for an opened dictionary gives the same result as the dictionary directory. */
+  @Test
   public void testOpenedDictionary() throws IOException {
     String text = "コーヒーを飲んだ。ググればメイフラワーに行けるのか？";
     for (boolean split : new boolean[] {false, true}) {

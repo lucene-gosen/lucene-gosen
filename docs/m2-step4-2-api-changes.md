@@ -23,9 +23,22 @@ Base: `dadf34e` (PR #58 merged). IPADIC and NAIST-Chasen analysis results are un
   of an IPADIC or NAIST-Chasen label, from the resource `unidic-pos.tsv`. It returns only the
   upper levels where the label does not decide the lower ones, and is empty where there is no
   single counterpart. `map(String)` and all analysis results keep the IPADIC labels.
-- `GosenTokenizer(AttributeFactory, StreamFilter, core.dictionary.Tokenizer)` and
+
+  Four entries are **provisional**. They give the main category, but some words with the label
+  belong to another one. The return value does not show this, and the entries may change:
+
+  | IPADIC label | Provisional result | Exceptions |
+  | --- | --- | --- |
+  | `助動詞` | `助動詞` | some uses of ない are `形容詞-非自立可能` |
+  | `動詞-接尾` | `助動詞` | がる is `接尾辞-動詞的` |
+  | `接頭詞-数接続` | `接頭辞` | some words are `副詞` or `名詞` |
+  | `名詞-非自立-副詞可能` | `名詞-普通名詞` | some words are `助詞` or `接尾辞` |
+
+- `GosenTokenizer(StreamFilter, core.dictionary.Tokenizer)`,
+  `GosenTokenizer(AttributeFactory, StreamFilter, core.dictionary.Tokenizer)` and
   `GosenAnalyzer(CharArraySet, Set<String>, CharArraySet, core.dictionary.Tokenizer)`: use any
-  opened dictionary. The analyzer shares the tokenizer between threads.
+  opened dictionary. The tokenizer must not be null (`NullPointerException`). The analyzer
+  shares it between threads.
 - Module `gosen-dictionary-unidic`, package `com.github.lucene_gosen.dictionary.unidic`:
   - `UnidicDictionaryLoader implements DictionaryLoader`: `fromClasspath()`,
     `fromClasspath(ClassLoader)`, `fromDirectory(Path)`

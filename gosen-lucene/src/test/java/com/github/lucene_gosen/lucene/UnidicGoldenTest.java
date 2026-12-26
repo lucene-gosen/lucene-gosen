@@ -230,6 +230,7 @@ public class UnidicGoldenTest {
         "走ら/走る/[ハシラ]/[ハシラ]", "ない/ない/[ナイ]/[ナイ]");
     // Unknown words and symbols: "*" keeps the term in GosenBasicFormFilter.
     assertAttributes("ヌルポガ。", "ヌルポガ/*/[]/[]", "。/。/[]/[]");
+    assertAttributes("2*3", "2/2/[ニ]/[ニ]", "*/*/[]/[]", "3/3/[サン]/[サン]");
   }
 
   /** The default filter chain with the stop tags of the UniDic module. */

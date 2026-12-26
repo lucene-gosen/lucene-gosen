@@ -2,11 +2,16 @@ package com.github.lucene_gosen.lucene;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.DataInputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,6 +45,33 @@ public class IpadicToUnidicPartOfSpeechTest {
       }
     }
     return rows;
+  }
+
+  /** A repackaged JAR without the resource: the error names the missing file. */
+  @Test
+  public void missingResourcesAreNamed() throws Exception {
+    Map<String, String> owners = Map.of(
+        IpadicPartOfSpeechMapper.class.getName() + "$UnidicTable", "unidic-pos.tsv",
+        UnidicStopTags.class.getName(), "stoptags_unidic.txt");
+    URL[] urls = {codeSource(PartOfSpeech.class), codeSource(IpadicPartOfSpeechMapper.class), codeSource(UnidicStopTags.class)};
+    try (URLClassLoader loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader()) {
+      @Override
+      public URL getResource(String name) {
+        return owners.values().stream().anyMatch(name::endsWith) ? null : super.getResource(name);
+      }
+    }) {
+      for (Map.Entry<String, String> owner : owners.entrySet()) {
+        Throwable cause = assertThrows(ExceptionInInitializerError.class,
+            () -> Class.forName(owner.getKey(), true, loader)).getCause();
+        assertTrue(String.valueOf(cause), cause instanceof UncheckedIOException);
+        assertTrue(String.valueOf(cause.getCause()), cause.getCause() instanceof FileNotFoundException);
+        assertTrue(cause.getCause().getMessage(), cause.getCause().getMessage().contains(owner.getValue()));
+      }
+    }
+  }
+
+  private static URL codeSource(Class<?> type) {
+    return type.getProtectionDomain().getCodeSource().getLocation();
   }
 
   @Test
