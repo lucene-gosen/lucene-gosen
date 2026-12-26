@@ -7,11 +7,12 @@ import java.util.*;
 
 /** Internal versioned, big-endian codec. */
 final class Binary {
+  static final int MAGIC = 0x55444943; // UDIC
   static final int VERSION = 1;
   static DataOutputStream output(Path directory, String name) throws IOException {
     var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(directory.resolve(name))));
     try {
-      out.writeInt(0x55444943); // UDIC
+      out.writeInt(MAGIC);
       out.writeInt(VERSION);
       return out;
     } catch (Throwable e) {
@@ -19,16 +20,10 @@ final class Binary {
       throw e;
     }
   }
-  static DataInputStream input(Path directory, String name) throws IOException {
-    var in = new DataInputStream(new BufferedInputStream(Files.newInputStream(directory.resolve(name))));
-    try {
-      if (in.readInt() != 0x55444943 || in.readInt() != VERSION)
-        throw new IOException("Unsupported UniDic format: " + name);
-      return in;
-    } catch (Throwable e) {
-      try { in.close(); } catch (Throwable close) { e.addSuppressed(close); }
-      throw e;
-    }
+  static DataInputStream input(UnidicSource source, String name) throws IOException {
+    var in = new DataInputStream(new ByteArrayInputStream(source.bytes(name)));
+    if (in.readInt() != MAGIC || in.readInt() != VERSION) throw new IOException("Unsupported UniDic format: " + name);
+    return in;
   }
   static int integer(String text) throws IOException {
     try { return Integer.parseInt(text); }

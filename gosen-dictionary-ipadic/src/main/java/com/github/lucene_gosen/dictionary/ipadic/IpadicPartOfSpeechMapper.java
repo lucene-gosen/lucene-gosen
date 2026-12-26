@@ -2,12 +2,49 @@ package com.github.lucene_gosen.dictionary.ipadic;
 
 import com.github.lucene_gosen.core.dictionary.PartOfSpeech;
 import com.github.lucene_gosen.core.dictionary.spi.PartOfSpeechMapper;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /** Lossless mapping of IPADIC and NAIST-Chasen hierarchical POS labels. */
 public final class IpadicPartOfSpeechMapper implements PartOfSpeechMapper {
   @Override
   public PartOfSpeech map(String source) {
     return new PartOfSpeech(List.of(source.split("-", -1)));
+  }
+
+  /**
+   * Relates a label to the UniDic hierarchy, down to the deepest level that is known
+   * from the label alone. The table is {@code unidic-pos.tsv}; it also has the reason
+   * for each partial or missing entry. Analysis results do not use it.
+   *
+   * @param source IPADIC or NAIST-Chasen label, for example {@code 名詞-サ変接続}
+   * @return the UniDic category, possibly only its upper levels; empty if the label
+   *     is unknown or does not have a single counterpart
+   */
+  public Optional<PartOfSpeech> mapToUnidic(String source) {
+    return Optional.ofNullable(UnidicTable.ENTRIES.get(source));
+  }
+
+  private static final class UnidicTable {
+    static final Map<String, PartOfSpeech> ENTRIES = new HashMap<>();
+    static {
+      try (var in = new BufferedReader(new InputStreamReader(
+          IpadicPartOfSpeechMapper.class.getResourceAsStream("unidic-pos.tsv"), StandardCharsets.UTF_8))) {
+        for (String line; (line = in.readLine()) != null;) {
+          if (line.isEmpty() || line.startsWith("#")) continue;
+          String[] fields = line.split("\t", -1);
+          if (!fields[1].isEmpty()) ENTRIES.put(fields[0], new PartOfSpeech(List.of(fields[1].split("-"))));
+        }
+      } catch (IOException e) {
+        throw new UncheckedIOException(e);
+      }
+    }
   }
 }

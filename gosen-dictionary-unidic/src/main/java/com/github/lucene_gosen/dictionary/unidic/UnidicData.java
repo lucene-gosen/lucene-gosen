@@ -2,11 +2,12 @@ package com.github.lucene_gosen.dictionary.unidic;
 
 import java.io.*;
 import java.nio.*;
-import java.nio.file.*;
 import java.util.*;
+import com.github.lucene_gosen.core.trie.CharIterator;
+import java.nio.charset.StandardCharsets;
 
 /** Internal format API with no compatibility guarantee.
- * Minimal format reader; deliberately does not implement the analyzer Dictionary SPI.
+ * Lexicon, definitions and metadata; {@link UnidicDictionary} adds the analyzer view.
  */
 final class UnidicData {
   /** Lexical entry; featureId is its aligned row in features.bin.
@@ -39,7 +40,7 @@ final class UnidicData {
    * @param entryIds immutable entry IDs in CSV homograph order
    */
   record Match(int endOffset, List<Integer> entryIds) {}
-  private final Path directory;
+  private final String characterDefinitions, unknownDefinitions;
   private final IntBuffer trie;
   private final int[] offsets;
   private final int entryCount;
@@ -47,15 +48,13 @@ final class UnidicData {
   private final String[] strings;
   private final String[][] pos;
   private final Metadata metadata;
-  private final ConnectionCosts connections;
 
-  /** Read an entire built dictionary directory into heap memory.
-   * @param directory one complete builder output directory
+  /** Read a built dictionary. Tables of a directory source stay memory-mapped.
+   * @param source one complete builder output
    * @throws IOException if a file is missing, unreadable, or has an unsupported format
    */
-  UnidicData(Path directory) throws IOException {
-    this.directory = directory;
-    try (var in = Binary.input(directory, "metadata.bin")) {
+  UnidicData(UnidicSource source) throws IOException {
+    try (var in = Binary.input(source, "metadata.bin")) {
       String version = Binary.string(in);
       int count = in.readInt();
       if (count != UnidicBuilder.SOURCES.size()) throw new IOException("Invalid source hash count");
@@ -64,29 +63,28 @@ final class UnidicData {
       Binary.end(in);
       metadata = new Metadata(version, Collections.unmodifiableMap(hashes));
     }
-    long trieSize = Files.size(directory.resolve("trie.bin"));
-    if (trieSize == 0 || trieSize % 4 != 0 || trieSize > Integer.MAX_VALUE)
-      throw new IOException("Invalid trie size");
-    trie = ByteBuffer.wrap(Files.readAllBytes(directory.resolve("trie.bin"))).asIntBuffer();
-    try (var in = Binary.input(directory, "index.bin")) {
+    var rawTrie = source.table("trie.bin");
+    if (rawTrie.limit() == 0 || rawTrie.limit() % 8 != 0) throw new IOException("Invalid trie size");
+    trie = rawTrie.asIntBuffer();
+    try (var in = Binary.input(source, "index.bin")) {
       int count = in.readInt(), n = in.readInt();
       if (count < 1 || n < count || n > (Integer.MAX_VALUE - 12) / 28
-          || count > (Files.size(directory.resolve("index.bin")) - 20) / 4) throw new IOException("Invalid entry index");
+          || count > in.available() / 4) throw new IOException("Invalid entry index");
       offsets = new int[count + 1]; entryCount = n;
       for (int i = 0; i <= count; i++) offsets[i] = in.readInt();
       if (offsets[0] != 0 || offsets[count] != n) throw new IOException("Invalid entry offsets");
       for (int i = 1; i <= count; i++) if (offsets[i] < offsets[i - 1] || offsets[i] > n) throw new IOException("Invalid entry offsets");
       if (in.read() != -1) throw new IOException("Trailing index data");
     }
-    entries = table(directory, "entries.bin", 6, entryCount);
-    features = table(directory, "features.bin", 28, entryCount);
-    try (var in = Binary.input(directory, "strings.bin")) {
-      strings = new String[Binary.count(in, (Files.size(directory.resolve("strings.bin")) - 12) / 4)];
+    entries = table(source, "entries.bin", 6, entryCount);
+    features = table(source, "features.bin", 28, entryCount);
+    try (var in = Binary.input(source, "strings.bin")) {
+      strings = new String[Binary.count(in, in.available() / 4)];
       for (int i = 0; i < strings.length; i++) strings[i] = Binary.string(in);
       Binary.end(in);
     }
-    try (var in = Binary.input(directory, "pos.bin")) {
-      pos = new String[Binary.count(in, (Files.size(directory.resolve("pos.bin")) - 12) / 24)][6];
+    try (var in = Binary.input(source, "pos.bin")) {
+      pos = new String[Binary.count(in, in.available() / 24)][6];
       for (var row : pos) for (int i = 0; i < 6; i++) row[i] = Binary.string(in);
       Binary.end(in);
     }
@@ -99,38 +97,57 @@ final class UnidicData {
         if (id < 0 || id >= strings.length) throw new IOException("Invalid string reference");
       }
     }
-    connections = ConnectionCosts.read(directory);
+    checkTrie();
+    characterDefinitions = new String(source.bytes("char.def"), StandardCharsets.UTF_8);
+    unknownDefinitions = new String(source.bytes("unk.def"), StandardCharsets.UTF_8);
   }
-  private static ByteBuffer table(Path directory, String name, int width, int count) throws IOException {
-    try (var in = Binary.input(directory, name)) {
-      if (in.readInt() != count) throw new IOException("Invalid table count: " + name);
-      byte[] bytes = in.readAllBytes();
-      if (bytes.length != (long) width * count) throw new IOException("Invalid table length: " + name);
-      return ByteBuffer.wrap(bytes).asReadOnlyBuffer();
+  private static ByteBuffer table(UnidicSource source, String name, int width, int count) throws IOException {
+    var table = source.table(name);
+    if (table.limit() != 12 + (long) width * count) throw new IOException("Invalid table length: " + name);
+    if (table.getInt() != Binary.MAGIC || table.getInt() != Binary.VERSION) throw new IOException("Unsupported UniDic format: " + name);
+    if (table.getInt() != count) throw new IOException("Invalid table count: " + name);
+    return table.slice().asReadOnlyBuffer();
+  }
+  /** Every surface must have one terminal, so that a lookup never leaves the index. */
+  private void checkTrie() throws IOException {
+    var seen = new BitSet(offsets.length - 1);
+    for (int node = 0; node < trie.limit() / 2; node++) {
+      int value = trie.get(2 * node);
+      if (value >= 0 || trie.get(2 * node + 1) != node) continue;
+      int surface = -value - 1;
+      if (surface >= offsets.length - 1 || seen.get(surface)) throw new IOException("Invalid trie terminal");
+      seen.set(surface);
+    }
+    if (seen.cardinality() != offsets.length - 1) throw new IOException("Trie does not cover the entry index");
+  }
+  /** Reject entries that would read outside the connection matrix. */
+  void checkConnectionIds(int leftSize, int rightSize) throws IOException {
+    for (int id = 0; id < entryCount; id++) {
+      int left = entries.getShort(id * 6), right = entries.getShort(id * 6 + 2);
+      if (left < 0 || left >= leftSize || right < 0 || right >= rightSize) throw new IOException("Entry ID outside matrix");
     }
   }
   /** Return immutable source provenance.
    * @return immutable source provenance
    */
   Metadata metadata() { return metadata; }
-  /** Return weight-based connection representation.
-   * @return weight-based connection representation
-   */
-  ConnectionCosts connections() { return connections; }
   /** Return number of lexical entries.
    * @return number of lexical entries
    */
   int entryCount() { return entryCount; }
   /** Read the preserved character definitions.
    * @return verbatim UTF-8 character definitions
-   * @throws IOException if reading fails
    */
-  String characterDefinitions() throws IOException { return Files.readString(directory.resolve("char.def")); }
+  String characterDefinitions() { return characterDefinitions; }
   /** Read the preserved unknown-word definitions.
    * @return verbatim UTF-8 unknown-word definitions
-   * @throws IOException if reading fails
    */
-  String unknownDefinitions() throws IOException { return Files.readString(directory.resolve("unk.def")); }
+  String unknownDefinitions() { return unknownDefinitions; }
+  int partOfSpeechCount() { return pos.length; }
+  /** POS levels 1-4, cType and cForm of a POS group. */
+  List<String> partOfSpeech(int group) { return List.of(pos[group]); }
+  /** POS group of a feature row. */
+  int partOfSpeechGroup(int featureId) { return features.getInt(Objects.checkIndex(featureId, entryCount) * 28); }
   /** Decode a lexical entry.
    * @param id entry ordinal from a lookup result
    * @return entry IDs, cost, and feature reference
@@ -151,11 +168,6 @@ final class UnidicData {
     return new Features(List.of(group[0], group[1], group[2], group[3]), group[4], group[5],
         values[0], values[1], values[2], values[3], values[4], values[5]);
   }
-  private List<Integer> ids(int key) {
-    var result = new ArrayList<Integer>();
-    for (int i = offsets[key]; i < offsets[key + 1]; i++) result.add(i);
-    return List.copyOf(result);
-  }
   /** UTF-16 end offsets, including all homographs in source CSV order.
    * @param text input text
    * @param offset starting UTF-16 offset
@@ -164,16 +176,30 @@ final class UnidicData {
   List<Match> commonPrefixes(CharSequence text, int offset) {
     Objects.checkFromToIndex(offset, text.length(), text.length());
     var result = new ArrayList<Match>();
+    prefixes(new CharIterator() {
+      int next = offset;
+      @Override public boolean hasNext() { return next < text.length(); }
+      @Override public char next() { return text.charAt(next++); }
+    }, (length, from, to) -> {
+      var ids = new ArrayList<Integer>();
+      for (int id = from; id < to; id++) ids.add(id);
+      result.add(new Match(offset + length, List.copyOf(ids)));
+    });
+    return List.copyOf(result);
+  }
+  /** Receives a matched length and its entries, the half-open range [from, to). */
+  interface MatchConsumer { void accept(int length, int from, int to); }
+  /** Report the surfaces that start at the iterator, in increasing length. */
+  void prefixes(CharIterator text, MatchConsumer consumer) {
     int base = trie.get(0);
-    for (int i = offset; i < text.length(); i++) {
-      int node = base + text.charAt(i) + 1;
-      if (node < 0 || 2L * node + 1 >= trie.limit() || trie.get(2 * node + 1) != base) break;
-      base = trie.get(2 * node);
+    for (int length = 1; text.hasNext(); length++) {
+      long node = (long) base + text.next() + 1;
+      if (2 * node + 1 >= trie.limit() || trie.get((int) (2 * node + 1)) != base) break;
+      base = trie.get((int) (2 * node));
       if (base < 0 || 2L * base + 1 >= trie.limit()) break;
       int value = trie.get(2 * base);
-      if (value < 0 && trie.get(2 * base + 1) == base) result.add(new Match(i + 1, ids(-value - 1)));
+      if (value < 0 && trie.get(2 * base + 1) == base) consumer.accept(length, offsets[-value - 1], offsets[-value]);
     }
-    return List.copyOf(result);
   }
   /** Look up an exact surface form.
    * @param surface surface text

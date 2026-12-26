@@ -43,6 +43,8 @@ public class GosenAnalyzer extends StopwordAnalyzerBase {
   private final CharArraySet stemExclusionSet;
   private final String dictionaryDir;
   private final boolean tokenizeUnknownKatakana;
+  /** Tokenizer of an opened dictionary; null reads dictionaryDir instead. */
+  private final com.github.lucene_gosen.core.dictionary.Tokenizer dictionaryTokenizer;
 
   public static Set<?> getDefaultStopSet(){
     return DefaultSetHolder.DEFAULT_STOP_SET;
@@ -122,6 +124,27 @@ public class GosenAnalyzer extends StopwordAnalyzerBase {
     this.stemExclusionSet = stemExclusionSet;
     this.dictionaryDir = dictionaryDir;
     this.tokenizeUnknownKatakana = tokenizeUnknownKatakana;
+    this.dictionaryTokenizer = null;
+  }
+
+  /**
+   * Create a GosenAnalyzer for any opened dictionary, for example UniDic. The stop tags must
+   * use the part-of-speech labels of that dictionary; {@link #getDefaultStopTags()} is for IPADIC.
+   *
+   * @param stopwords         a stopword set: words matching these words will be removed from the stream.
+   * @param stoptags          a stoptags set: words containing these parts of speech will be removed from the stream.
+   * @param stemExclusionSet  a stemming exclusion set, see the constructor above
+   * @param tokenizer         core tokenizer with the opened dictionary. It is shared by all threads
+   *                          that use this analyzer, so it must be safe for concurrent use.
+   */
+  public GosenAnalyzer(CharArraySet stopwords, Set<String> stoptags, CharArraySet stemExclusionSet,
+      com.github.lucene_gosen.core.dictionary.Tokenizer tokenizer) {
+    super(stopwords);
+    this.stoptags = stoptags;
+    this.stemExclusionSet = stemExclusionSet;
+    this.dictionaryDir = null;
+    this.tokenizeUnknownKatakana = tokenizer.isTokenizeUnknownKatakan();
+    this.dictionaryTokenizer = tokenizer;
   }
 
   /**
@@ -139,7 +162,9 @@ public class GosenAnalyzer extends StopwordAnalyzerBase {
    */
   @Override
   protected TokenStreamComponents createComponents(String field) {
-    Tokenizer tokenizer = new GosenTokenizer(null, dictionaryDir, tokenizeUnknownKatakana);
+    Tokenizer tokenizer = dictionaryTokenizer == null
+        ? new GosenTokenizer(null, dictionaryDir, tokenizeUnknownKatakana)
+        : new GosenTokenizer(TokenStream.DEFAULT_TOKEN_ATTRIBUTE_FACTORY, null, dictionaryTokenizer);
     TokenStream stream = new GosenWidthFilter(tokenizer);
     stream = new GosenPunctuationFilter(stream);
     stream = new GosenPartOfSpeechStopFilter(stream, stoptags);

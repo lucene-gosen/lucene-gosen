@@ -1,0 +1,79 @@
+# IPADIC / NAIST-Chasen POS -> UniDic POS (deepest level that is known).
+# Reference data: analysis results keep the IPADIC labels.
+# Columns: IPADIC POS, UniDic POS, status, other UniDic categories or remarks
+#   exact        one UniDic category corresponds to the label
+#   coarse       only the given upper level is common; the lower level depends on the word
+#   provisional  tentative main category; some words belong to another one
+#   undecided    no single category; no UniDic POS is given
+名詞-一般	名詞-普通名詞	coarse	一般, サ変可能, 形状詞可能, ...
+名詞-サ変接続	名詞-普通名詞-サ変可能	exact
+名詞-形容動詞語幹		undecided	形状詞-一般 | 名詞-普通名詞-形状詞可能
+名詞-副詞可能	名詞-普通名詞-副詞可能	exact
+名詞-ナイ形容詞語幹	名詞-普通名詞	coarse	一般, 形状詞可能, ...
+名詞-数	名詞-数詞	exact
+名詞-代名詞-一般	代名詞	exact
+名詞-代名詞-縮約	代名詞	exact
+名詞-固有名詞-一般	名詞-固有名詞-一般	exact
+名詞-固有名詞-人名-一般	名詞-固有名詞-人名-一般	exact
+名詞-固有名詞-人名-姓	名詞-固有名詞-人名-姓	exact
+名詞-固有名詞-人名-名	名詞-固有名詞-人名-名	exact
+名詞-固有名詞-組織	名詞-固有名詞	coarse	一般 (lexicon), 組織名 (unknown words only)
+名詞-固有名詞-地域-一般	名詞-固有名詞-地名-一般	exact
+名詞-固有名詞-地域-国	名詞-固有名詞-地名-国	exact
+名詞-接尾-一般		undecided	接尾辞-名詞的-一般 | 接尾辞-形状詞的 | 名詞-普通名詞-一般
+名詞-接尾-人名	接尾辞-名詞的-一般	exact
+名詞-接尾-地域		undecided	名詞-普通名詞-一般 | 接尾辞-名詞的-一般
+名詞-接尾-サ変接続	接尾辞-名詞的-サ変可能	exact
+名詞-接尾-助動詞語幹	形状詞-助動詞語幹	exact
+名詞-接尾-形容動詞語幹	接尾辞-形状詞的	exact
+名詞-接尾-副詞可能		undecided	接尾辞-名詞的-副詞可能 | 接尾辞-名詞的-一般 | 名詞-普通名詞-副詞可能
+名詞-接尾-助数詞		undecided	名詞-普通名詞-助数詞可能 | 接尾辞-名詞的-助数詞
+名詞-接尾-特殊	接尾辞-名詞的-一般	exact
+名詞-接続詞的		undecided	名詞-普通名詞-一般 | 名詞-普通名詞-助数詞可能 | 接尾辞-動詞的
+名詞-動詞非自立的	名詞-普通名詞	coarse	一般, サ変可能
+名詞-引用文字列		undecided	名詞-普通名詞-副詞可能 | 動詞-一般
+名詞-非自立		undecided	名詞-普通名詞 | 助詞-準体助詞 | 形状詞-助動詞語幹
+名詞-非自立-一般		undecided	名詞-普通名詞 | 助詞-準体助詞
+名詞-非自立-副詞可能	名詞-普通名詞	provisional	副詞可能, 一般; some words are 助詞 or 接尾辞
+名詞-非自立-助動詞語幹	形状詞-助動詞語幹	exact
+名詞-非自立-形容動詞語幹		undecided	形状詞-助動詞語幹 | 接尾辞-形状詞的
+名詞-特殊-助動詞語幹	名詞-助動詞語幹	exact
+接頭詞-名詞接続	接頭辞	exact
+接頭詞-動詞接続	接頭辞	exact
+接頭詞-形容詞接続	接頭辞	exact
+接頭詞-数接続	接頭辞	provisional	some words are 副詞 or 名詞
+動詞-自立	動詞	coarse	一般, 非自立可能
+動詞-非自立		undecided	動詞-非自立可能 | 助動詞 | 接尾辞-動詞的
+動詞-接尾	助動詞	provisional	接尾辞-動詞的 for がる
+形容詞-自立	形容詞	coarse	一般, 非自立可能
+形容詞-非自立		undecided	接尾辞-形容詞的 | 形容詞-非自立可能
+形容詞-接尾	接尾辞-形容詞的	exact
+副詞-	副詞	exact
+副詞-一般	副詞	exact
+副詞-助詞類接続	副詞	exact
+連体詞	連体詞	exact
+接続詞	接続詞	exact
+助詞-格助詞-一般	助詞-格助詞	exact
+助詞-格助詞-引用	助詞-格助詞	exact
+助詞-格助詞-連語		undecided	several UniDic words, e.g. に/よっ/て
+助詞-接続助詞	助詞-接続助詞	exact
+助詞-係助詞	助詞	coarse	係助詞, 副助詞
+助詞-副助詞	助詞-副助詞	exact
+助詞-並立助詞	助詞	coarse	格助詞, 副助詞
+助詞-終助詞	助詞-終助詞	exact
+助詞-副助詞／並立助詞／終助詞	助詞	coarse	副助詞, 終助詞
+助詞-連体化	助詞-格助詞	exact
+助詞-副詞化		undecided	助詞-格助詞 | 助動詞
+助詞-特殊		undecided	助詞-格助詞 | 助詞-終助詞 | 助動詞
+助動詞	助動詞	provisional	形容詞-非自立可能 for some uses of ない
+感動詞	感動詞-一般	exact
+フィラー	感動詞-フィラー	exact
+記号-一般	補助記号	coarse	一般, 句点 (！, ？), ＡＡ
+記号-句点	補助記号-句点	exact
+記号-読点	補助記号-読点	exact
+記号-空白	空白	exact
+記号-括弧開	補助記号-括弧開	exact
+記号-括弧閉	補助記号-括弧閉	exact
+記号-アルファベット	記号-文字	exact
+その他-間投		undecided	助詞-終助詞 | 補助記号-一般
+未知語		undecided	UniDic gives unknown words an ordinary POS

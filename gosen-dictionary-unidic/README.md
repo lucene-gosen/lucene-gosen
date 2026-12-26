@@ -1,7 +1,54 @@
-# UniDic dictionary builder (M2 step 4-1)
+# UniDic dictionary (M2 step 4)
 
-This module builds and reads UniDic data. Analyzer SPI integration belongs to step
-4-2. It does not change IPADIC or add UniDic data to the code JAR.
+This module builds UniDic data and analyzes text with it. The code JAR contains no
+UniDic data.
+
+## Analyzing text
+
+```java
+// Load once and share: the dictionary and the tokenizer are immutable.
+UnidicDictionary dictionary = UnidicDictionaryLoader.fromClasspath().load();
+UnidicTokenizer tokenizer = new UnidicTokenizer(dictionary, false);
+
+List<Token> tokens = new TextTokenizer(tokenizer).tokenize("これはテストだ");
+Analyzer analyzer = new GosenAnalyzer(stopwords, UnidicStopTags.getDefault(),
+    CharArraySet.EMPTY_SET, tokenizer);
+```
+
+| Source | Loader | Matrix | Java heap kept | Load time |
+| --- | --- | --- | ---: | ---: |
+| Data JAR | `fromClasspath()` or `fromClasspath(ClassLoader)` | expanded on the heap | about 805 MB | 1.5 s |
+| Output of `compileUnidic` | `fromDirectory(Path)` | expanded on the heap | about 805 MB | 1.5 s |
+| Output of `expandUnidic` | `fromDirectory(Path)` | memory-mapped file (758 MB) | about 48 MB | 0.15 s |
+
+Expanding on the heap worked with `-Xmx900m` and failed with `-Xmx700m`; allow at least
+1 GB plus the needs of the application. The mapped file uses the page cache instead.
+Measured with CWJ 202512, JDK 21, Apple M4 Pro. Files of a directory source must not change
+while the dictionary is open.
+
+`Morpheme` holds: `basicForm` = `orthBase` (f[10]), `readings` = `kana` (f[20]),
+`pronunciations` = `pron` (f[9]), and `lemma` (f[7]), `orthBase`, `lForm` (f[6]), `kana`,
+`pron` as separate values. Features without a value are empty. Unknown words have a part of
+speech from `unk.def`, basicForm `*`, and no other features. `goshu` is stored in the
+dictionary but not exposed.
+
+Unknown words follow MeCab 0.996: `char.def` decides when they are made and how characters
+are grouped, up to 25 characters (MeCab ignores `max-grouping-size` in `dicrc`). With
+`tokenizeUnknownKatakana = true`, unknown katakana become words of one character, and only
+where no dictionary word starts, like the same option for IPADIC.
+
+Differences from MeCab:
+
+- gosen analyzes sentence by sentence, MeCab line by line.
+- CR is skipped. MeCab makes an unknown word from it.
+- Vertical tab (U+000B) becomes a `補助記号-空白` token. MeCab skips it.
+- 9 emoticons of the lexicon contain U+0020. They are not found, because a word cannot
+  contain a skipped character.
+- If two paths have exactly the same cost, another one may be chosen. In 30,000 generated
+  lines this changed the segmentation of 850: 848 in runs of kanji or katakana, mostly unknown
+  words, and 2 with ordinary words (`まで` instead of `ま/で`). The total costs were equal in all.
+
+## Building
 
 Use JDK 21 and an extracted **full unidic-cwj-202512** distribution. The builder
 reads `lex.csv`, `matrix.bin`, `model.def`, `feature.def`, `left-id.def`,
@@ -14,12 +61,16 @@ occurs in this module. The source directory is read-only.
   -PunidicSource=/path/to/full/unidic
 ./gradlew :gosen-dictionary-unidic:dictionaryJar \
   -PunidicSource=/path/to/full/unidic
+./gradlew :gosen-dictionary-unidic:expandUnidic \
+  -PunidicSource=/path/to/full/unidic
 ```
 
-Both tasks rebuild `gosen-dictionary-unidic/build/dictionary`. The second also
+All tasks rebuild `gosen-dictionary-unidic/build/dictionary`. `expandUnidic` also creates
+`build/dictionary-expanded`, a copy with the expanded matrix. `dictionaryJar` also
 creates `build/libs/gosen-dictionary-unidic-data-unidic-cwj-202512.jar`, a separate
 data artifact, with resources under
-`com/github/lucene_gosen/dictionary/unidic/data/`. Use `-PunidicVersion=...` to
+`com/github/lucene_gosen/dictionary/unidic/data/` and the license files of the
+distribution under `META-INF/licenses/unidic/`. Use `-PunidicVersion=...` to
 record a different source version label; it does not enable other source layouts.
 There is no publication task yet. All generated
 data stay under ignored build directories. The code JAR contains no dictionary.
@@ -28,9 +79,10 @@ The main class can also be called directly:
 
 ```text
 com.github.lucene_gosen.dictionary.unidic.UnidicBuilder SOURCE OUTPUT UNIDIC_VERSION
+com.github.lucene_gosen.dictionary.unidic.UnidicExpander DICTIONARY OUTPUT
 ```
 
-For this API, OUTPUT must be empty; failed builds must be removed before retrying.
+For these APIs, OUTPUT must be empty; failed builds must be removed before retrying.
 The Gradle task clears only its own build output before each invocation. Builds
 are deterministic, including JAR entry order and timestamps. Source timestamps,
 absolute paths, and build dates are not embedded. A changed source file changes
@@ -63,9 +115,10 @@ All files must come from the same build.
 | `strings.bin` | int32 string count, then deduplicated UTF-8 strings in first occurrence order. `*` is preserved. |
 | `connections.bin` | int32 right-ID count, left-ID count, template count. Per template, in source order: right-ID→feature char array, left-ID→feature char array, int32 offset count, int32 offsets, int32 weight count, char column IDs, float64 weights. Offsets form CSR rows indexed by projected right feature; column IDs are sorted within each row. Feature 0 means absent. |
 | `bos.bin` | int32 left-ID count followed by int16 dense BOS row (preceding right ID 0). |
-| `char.def` | Verbatim UTF-8 category declarations and character ranges, retaining invoke/group/length settings. Parsing and unknown-word behavior belong to 4-2. |
-| `unk.def` | Verbatim UTF-8 unknown-word definitions, after builder ID/cost validation. All feature columns are preserved for 4-2. |
+| `char.def` | Verbatim UTF-8 category declarations and character ranges, retaining invoke/group/length settings. Parsed when loading. |
+| `unk.def` | Verbatim UTF-8 unknown-word definitions, after builder ID/cost validation. Parsed when loading. |
 | `metadata.bin` | UniDic version string, int32 source count, then pairs of source-relative filename and SHA-256 hex string. Format version is in the binary header. |
+| `connections-dense.bin` | Only in the output of `expandUnidic`. SHA-256 of `metadata.bin` (32 bytes), int32 right-ID count, left-ID count, stored rows H, stored columns W, right-ID→row char array, left-ID→column char array, then H×W int16 costs by row. Rows and columns with equal costs are stored once: 20,978 × 18,054 instead of 24,082 × 21,375. |
 | `license/BSD`, `license/COPYING`, `license/README.md` | Verbatim distribution notices, version, and attribution; upstream has no AUTHORS file. |
 
 `f[n]` is zero-based after the first four columns (surface, leftId, rightId,
@@ -87,40 +140,32 @@ Only weights reachable from the ID projections are retained. BOS is always read
 from `matrix.bin`; a manually edited non-BOS matrix cell cannot be represented
 by this format. No override table is included.
 
-`UnidicData` and `ConnectionCosts` are package-private internal format APIs,
-with no compatibility guarantee; the step 4-2 loader can share their package.
-`UnidicData` reads the directory and exposes entries, selected features, exact
-lookup, common-prefix lookup with UTF-16 end offsets, raw character/unknown
-sources, metadata, and `ConnectionCosts`. `get(rightId,leftId)` returns an
-individual reconstructed cell; `expandRow` and `expand` materialize dense costs.
-`expand()` uses the common ForkJoinPool and needs about 1 GiB just for the CWJ
-matrix; the builder and full-data test use `-Xmx3g`. The minimal reader loads
-lexical tables into heap. Resource-JAR loading and external mmap loader paths
-are for 4-2; this directory reader does not implement the analyzer `Dictionary`.
+The classes that read the format are package-private, with no compatibility guarantee.
+Loading checks the references between the files, so a damaged file fails to load instead of
+failing during analysis. The builder and full-data test use `-Xmx3g`.
 
 ## Validation
 
 ```sh
 ./gradlew test
-./gradlew test -Dunidic.source=/path/to/full/unidic
+./gradlew test -Dunidic.source=/path/to/full/unidic \
+  -Dunidic.dictionary=$PWD/gosen-dictionary-unidic/build/dictionary-expanded
 ```
 
-Normal tests use tiny generated fixtures. One opt-in test is skipped unless the
-property is set. With real data it builds a temporary dictionary, reads it,
-expands all rows, compares **all 514,752,750 cells** with `matrix.bin`, and checks
+Normal tests use tiny generated fixtures. The opt-in tests are skipped unless their
+property is set. `unidic.dictionary` enables the comparison with the MeCab reference; see
+`gosen-lucene/src/test/resources/golden/README.md`. `unidic.source` builds a temporary dictionary, reads it,
+expands all rows, compares **all 514,752,750 cells** with `matrix.bin`, compares the
+matrices used for analysis (heap and mapped) with the same cells, and checks
 every lexical entry's IDs, cost, and retained features against `lex.csv`. It
 reports timings, byte size, heap sampled every 5 ms, and post-GC retained heap
 with the dense matrix kept alive. No real data or generated binaries are committed.
 
-Validated on 2026-12-24 with full CWJ 202512, JDK 21.0.11, Apple M4 Pro
-(12 logical CPUs), `-Xmx3g`: 514,752,750 cells, zero mismatches; 1,027,505
-lexical rows and all retained fields match. Build 7.263 s, read 0.240 s, dense
-expansion 1.666 s, full matrix comparison 0.348 s. Sampled build heap peak
-886,861,880 bytes; read/expand/verify peak 1,523,838,456 bytes; post-GC heap
-including dense matrix and lexical reader 1,193,118,232 bytes. These are one
-warm-machine run, not cross-platform benchmarks. The 14-file output totals
-97,286,561 bytes; the reproducible data JAR is 40,146,982 bytes. It is larger
-than step 2's 36.2 MB prototype because this implementation reuses the existing
-core trie and uses straightforward int32 feature references/offsets instead of
-all prototype-specific packing and surface-equality flags. Two independent
-full builds produced identical bytes for every file and the data JAR.
+Validated on 2026-12-26 with full CWJ 202512, JDK 21, Apple M4 Pro (12 logical CPUs),
+`-Xmx3g`: 514,752,750 cells, zero mismatches; 1,027,505 lexical rows and all retained fields
+match. Build 7.4 s, dense expansion 1.5 s, full matrix comparison 1.8 s; one warm-machine
+run, not a cross-platform benchmark. The 14-file output totals 97,286,638 bytes; the
+reproducible data JAR is 40,146,901 bytes. It is larger than step 2's 36.2 MB prototype
+because this implementation reuses the existing core trie and uses straightforward int32
+feature references/offsets instead of all prototype-specific packing and surface-equality
+flags.

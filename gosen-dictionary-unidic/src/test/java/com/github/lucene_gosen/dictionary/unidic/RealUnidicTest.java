@@ -20,11 +20,13 @@ public class RealUnidicTest {
       UnidicBuilder.build(Path.of(source), output, "unidic-cwj-202512");
       long built = System.nanoTime(), buildPeak = probe.peak.get();
       System.gc(); probe.peak.set(0);
-      var data = new UnidicData(output);
+      var files = UnidicSource.directory(output);
+      var data = new UnidicData(files);
+      var connections = ConnectionCosts.read(files);
       long loaded = System.nanoTime();
-      short[][] dense = data.connections().expand();
+      short[][] dense = connections.expand();
       long expanded = System.nanoTime();
-      long mismatches = data.connections().verifyExpanded(Path.of(source).resolve("matrix.bin"), dense);
+      long mismatches = connections.verifyExpanded(Path.of(source).resolve("matrix.bin"), dense);
       long verified = System.nanoTime();
       long expansionPeak = probe.peak.get();
       System.gc();
@@ -34,7 +36,7 @@ public class RealUnidicTest {
         for (Path p : paths.filter(Files::isRegularFile).toList()) bytes += Files.size(p);
       }
       System.out.printf(Locale.ROOT, "REAL UNIDIC cells=%d mismatches=%d bytes=%d build=%.3fs read=%.3fs expand=%.3fs verify=%.3fs buildHeapPeak=%d expansionHeapPeak=%d retainedHeap=%d%n",
-          (long) data.connections().rightSize() * data.connections().leftSize(), mismatches, bytes,
+          (long) connections.rightSize() * connections.leftSize(), mismatches, bytes,
           (built-start)/1e9, (loaded-built)/1e9, (expanded-loaded)/1e9, (verified-expanded)/1e9,
           buildPeak, expansionPeak, heap);
       Reference.reachabilityFence(dense);
@@ -42,7 +44,39 @@ public class RealUnidicTest {
       assertEquals(1027505, data.entryCount());
       assertFalse(data.lookup("日本").isEmpty());
       verifyLexicon(Path.of(source), data);
+      // The matrix used for analysis, on the heap and memory-mapped, has the same cells.
+      var shared = connections.expandShared();
+      assertEquals(0, differences(dense, shared));
+      Path expandedFiles = temporary.newFolder().toPath();
+      shared.write(expandedFiles, files.bytes("metadata.bin"));
+      var mapped = ConnectionMatrix.map(UnidicSource.directory(expandedFiles), files.bytes("metadata.bin"));
+      assertEquals(0, differences(dense, mapped));
+      System.out.printf("REAL UNIDIC shared matrix rows=%d columns=%d mismatches=0 (heap and mapped)%n",
+          shared.storedRows(), shared.storedColumns());
+      verifyStopTags(data);
     }
+  }
+  private static long differences(short[][] dense, ConnectionMatrix matrix) {
+    assertEquals(dense.length, matrix.rightSize());
+    assertEquals(dense[0].length, matrix.leftSize());
+    return java.util.stream.IntStream.range(0, dense.length).parallel().mapToLong(r -> {
+      long bad = 0;
+      for (int l = 0; l < dense[r].length; l++) if (dense[r][l] != matrix.get(r, l)) bad++;
+      return bad;
+    }).sum();
+  }
+  /** stoptags_unidic.txt lists every POS of the lexicon and of the unknown words. */
+  private static void verifyStopTags(UnidicData data) throws Exception {
+    var used = new TreeSet<String>();
+    var mapper = new UnidicPartOfSpeechMapper();
+    for (int i = 0; i < data.partOfSpeechCount(); i++) used.add(mapper.map(data.partOfSpeech(i)).label());
+    for (String line : data.unknownDefinitions().split("\n")) used.add(mapper.map(Binary.csv(line).subList(4, 10)).label());
+    var listed = new TreeSet<String>();
+    try (var in = UnidicStopTags.class.getResourceAsStream("stoptags_unidic.txt")) {
+      for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\n"))
+        if (line.matches("#?[^# ]+")) listed.add(line.replace("#", ""));
+    }
+    assertEquals(used, listed);
   }
   private static void verifyLexicon(Path source, UnidicData data) throws Exception {
     var seen = new HashMap<String, Integer>();

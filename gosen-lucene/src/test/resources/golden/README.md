@@ -16,8 +16,8 @@ golden/
 ```
 
 Snapshot dictionaries: `ipadic`, `naist-chasen`. `unidic` is different: it is not gosen
-output but the reference that the future UniDic support has to match, and no test reads it
-yet. Do not regenerate it from gosen (`GOSEN_GOLDEN_UPDATE` does not touch it).
+output but the MeCab reference that `UnidicGoldenTest` compares gosen with. Do not
+regenerate it from gosen (`GOSEN_GOLDEN_UPDATE` does not touch it).
 
 Each case in an expected file looks like:
 
@@ -63,11 +63,10 @@ katakana compat/split variants because MeCab has no such option.
 
 - UniDic has one reading per entry, so the lists have at most one element. A `*` (no
   reading, most symbols) becomes `[]`.
-- `basicForm` records the lemma only to check the dictionary lookup. Loanword lemmas carry
-  an English gloss (`テスト-test`, `アメリカ-America`), and others differ in script from the
-  surface (`これ`: `此れ`). If `BasicFormAttribute` returned `f[7]` as is, `GosenBasicFormFilter`
-  would replace the term with it, and `GosenKatakanaStemFilter` would then skip the term
-  because it is no longer all katakana.
+- `basicForm` records the lemma only to check the dictionary lookup. `BasicFormAttribute`
+  returns `f[10]` orthBase instead: loanword lemmas carry an English gloss (`テスト-test`,
+  `アメリカ-America`) and others differ in script from the surface (`これ`: `此れ`), which would
+  break `GosenBasicFormFilter` and `GosenKatakanaStemFilter`. The lemma is in `Morpheme`.
 - Unknown words keep the part of speech MeCab chose from `unk.def`. They have no further
   features: `basicForm` is `*` and both lists are `[]`. No known word in the dictionary has
   the lemma `*`.
@@ -77,14 +76,23 @@ katakana compat/split variants because MeCab has no such option.
   i.e. connection cost + word cost (`%pn` in MeCab). `%pw` was chosen because `%pn` depends on
   where a sentence starts and ends: MeCab analyzes a whole line, gosen also splits within a
   line (`BreakIterator`), so the values would differ at those boundaries. `Token` and
-  `CostAttribute` do not expose the word cost alone at present.
+  `CostAttribute` do not expose the word cost alone; the test records it during lookup.
 
-Not decided yet (step 4, UniDic support):
+### Comparing gosen with the reference
 
-- What `BasicFormAttribute` returns for UniDic: `f[7]`, `f[10]` orthBase, or something else.
-- How the tests check `cost`, given that gosen does not expose `%pw`.
-- How the tests check the part of speech: the raw UniDic value or the value after
-  `PartOfSpeechMapper`, and how either relates to `stoptags_ja.txt`, which lists IPADIC tags.
+`UnidicGoldenTest` needs a dictionary built from the full distribution (see
+`gosen-dictionary-unidic/README.md`) and is skipped without it:
+
+```
+./gradlew :gosen-dictionary-unidic:expandUnidic -PunidicSource=<full unidic-cwj-202512>
+./gradlew :gosen-lucene:test --tests '*UnidicGoldenTest' \
+  -Dunidic.dictionary=$PWD/gosen-dictionary-unidic/build/dictionary-expanded
+```
+
+- Line by line, the input unit of MeCab: every column except `S` must be equal, for every case.
+- As a `Reader`, split into sentences by gosen: every column is compared, and the differences
+  must be exactly those listed in `SENTENCE_DIFFERENCES` of the test.
+- CR tokens of the reference are left out in both, because gosen skips CR.
 
 ### Offsets, blanks and sentence starts
 
