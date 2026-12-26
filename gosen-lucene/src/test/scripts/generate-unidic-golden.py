@@ -115,7 +115,7 @@ def escape(s):
         if c in "\\\t\n\r":
             out.append({"\\": "\\\\", "\t": "\\t", "\n": "\\n", "\r": "\\r"}[c])
         elif (ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F or 0xD800 <= ord(c) <= 0xDFFF
-              or c in ",[]\u3000\u00a0"):
+              or c in ",[]\u3000\u00a0\u2028\u2029"):
             out.append(f"\\u{ord(c):04X}")
         else:
             out.append(c)

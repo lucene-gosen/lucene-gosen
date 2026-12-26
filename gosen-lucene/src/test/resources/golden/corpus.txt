@@ -79,3 +79,15 @@ long.buffer-boundary-japanese	${repeat:1022:あいう。}東京都に住んで�
 # (chars 4,095-4,103), so findSafeEnd() returns 4,095 (just after a newline) and the rest is
 # carried over to the next buffer.
 long.buffer-boundary-newlines	${repeat:500:吾輩は猫である。\n}
+
+# --- Boundary cases for UniDic (sentence ends, supplementary plane, long vowel marks, separators)
+boundary.quote-period	「終わった。」と言った。「次だ。」彼は笑った。
+boundary.paren-period	（完了。）次へ進む。
+boundary.supplementary-unknown	𠀋𠀌𠀍と😀😃😄を並べる
+boundary.supplementary-zwj	👨‍👩‍👧と𪚥𪚥
+boundary.prolonged-only	ーーー
+boundary.prolonged-hiragana	すごーーーい
+boundary.prolonged-katakana	ラーーーメンとヌルポガガーーーッ
+boundary.nbsp	全角\u00a0と\u00a0\u00a0半角\u00a0
+boundary.line-separator	一行目\u2028二行目。\u2028三行目
+boundary.paragraph-separator	一段落\u2029二段落。\u2029三段落

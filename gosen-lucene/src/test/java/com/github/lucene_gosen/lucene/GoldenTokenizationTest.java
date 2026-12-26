@@ -339,7 +339,8 @@ public class GoldenTokenizationTest {
         case '\r': sb.append("\\r"); break;
         default:
           if (Character.isISOControl(c) || Character.isSurrogate(c) && !isPairedSurrogate(s, i)
-              || c == ',' || c == '[' || c == ']' || c == '\u3000' || c == '\u00a0') {
+              || c == ',' || c == '[' || c == ']' || c == '\u3000' || c == '\u00a0'
+              || c == '\u2028' || c == '\u2029') {
             sb.append(String.format("\\u%04X", (int) c));
           } else {
             sb.append(c);
