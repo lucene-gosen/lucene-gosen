@@ -122,6 +122,18 @@ public class TrieSearcherTest {
     assertGrownTrieCanBeDeleted(new String[]{"a", "ba", "b\uffff"}, new int[]{17, 23, 29});
   }
 
+  @Test
+  public void growsWhenFirstSiblingReachesCapacity() throws Exception {
+    // code + 1 == 10240: position reaches the first node beyond capacity.
+    assertGrownTrieCanBeDeleted(new String[]{"\u27fe"}, new int[]{17});
+  }
+
+  @Test
+  public void growsWhenLastSiblingReachesCapacity() throws Exception {
+    // position fits, but begin + the last sibling's code == 10240.
+    assertGrownTrieCanBeDeleted(new String[]{"a", "\u27fe"}, new int[]{17, 23});
+  }
+
   private void assertGrownTrieCanBeDeleted(String[] keys, int[] values) throws Exception {
     TrieBuilder builder = new TrieBuilder(keys, values, keys.length);
     var file = Files.createTempFile("grown-trie", ".trie");
