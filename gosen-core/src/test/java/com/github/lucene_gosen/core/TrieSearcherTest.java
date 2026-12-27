@@ -113,8 +113,17 @@ public class TrieSearcherTest {
   @Test
   public void grownTrieCanBeDeletedWhileBuilderIsReachable() throws Exception {
     // Expand while inserting the second key, after the first key and its value exist.
-    String[] keys = {"a", "b\uffff"};
-    TrieBuilder builder = new TrieBuilder(keys, new int[]{17, 23}, keys.length);
+    assertGrownTrieCanBeDeleted(new String[]{"a", "b\uffff"}, new int[]{17, 23});
+  }
+
+  @Test
+  public void grownTrieWithSeveralSiblingsCanBeDeletedWhileBuilderIsReachable() throws Exception {
+    // The first sibling fits; the last sibling forces the construction buffer to expand.
+    assertGrownTrieCanBeDeleted(new String[]{"a", "ba", "b\uffff"}, new int[]{17, 23, 29});
+  }
+
+  private void assertGrownTrieCanBeDeleted(String[] keys, int[] values) throws Exception {
+    TrieBuilder builder = new TrieBuilder(keys, values, keys.length);
     var file = Files.createTempFile("grown-trie", ".trie");
     try {
       builder.build(file.toString());
@@ -129,7 +138,7 @@ public class TrieSearcherTest {
           public char next() { return key.charAt(index++); }
         };
         assertEquals(1, TrieSearcher.commonPrefixSearch(data, chars, results));
-        assertEquals(i == 0 ? 17 : 23, results[0]);
+        assertEquals(values[i], results[0]);
       }
       Files.delete(file);
       java.lang.ref.Reference.reachabilityFence(builder);
@@ -144,6 +153,7 @@ public class TrieSearcherTest {
     var file = Files.createTempFile("failed-trie", ".trie");
     try {
       assertThrows(RuntimeException.class, () -> builder.build(file.toString()));
+      assertEquals(0L, Files.size(file));
       Files.delete(file);
       java.lang.ref.Reference.reachabilityFence(builder);
     } finally {

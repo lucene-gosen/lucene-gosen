@@ -40,7 +40,7 @@ public class TrieBuilder {
   private IntBuffer trieDataBuffer = null;
 
   /**
-   * A bit field used to track the occupied regions of the Trie data file
+   * A bit field used to track the occupied regions of the Trie construction buffer
    */
   private BitSet used = new BitSet();
   
@@ -65,7 +65,7 @@ public class TrieBuilder {
   private int size;
   
   /**
-   * A Trie node used in constructing the Trie data file
+   * A Trie node used in populating the Trie construction buffer
    */
   private static class TrieNode {
     /** The character at this TrieNode, as an int */
@@ -159,14 +159,13 @@ public class TrieBuilder {
   }
   
   /**
-   * Find a position with the Trie data file where the given vector of TrieNodes
-   * may be written, resizing the data file if necessary
+   * Find a position in the Trie construction buffer where the given vector of TrieNodes
+   * may be written, expanding the buffer if necessary
    *
    * @param siblings The TrieNodes to find a position for
    * @return The position to write to
-   * @throws IOException 
    */
-  private int findInsertionPoint(Vector<TrieNode> siblings) throws IOException {
+  private int findInsertionPoint(Vector<TrieNode> siblings) {
     int begin = 0;
     int nonZeroNum = 0;
     int first = 0;
@@ -227,13 +226,12 @@ public class TrieBuilder {
   }
   
   /**
-   * Inserts a vector of TrieNodes into the Trie data file
+   * Inserts a vector of TrieNodes into the Trie construction buffer
    * 
    * @param siblings The vector of nodes to insert
    * @return The position at which the nodes were inserted
-   * @throws IOException 
    */
-  private int insert(Vector<TrieNode> siblings) throws IOException {
+  private int insert(Vector<TrieNode> siblings) {
     
     int begin = findInsertionPoint(siblings);
     
@@ -269,7 +267,7 @@ public class TrieBuilder {
    * Builds The trie data file
    * 
    * @param filename The filename for the Trie data file 
-   * @throws IOException 
+   * @throws IOException If creating or writing the output file fails
    */
   public void build(String filename) throws IOException {
     try (DataOutputStream output = new DataOutputStream(
