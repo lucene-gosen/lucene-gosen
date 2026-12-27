@@ -109,9 +109,11 @@ public class TrieSearcherTest {
       assertEquals (values[i + 6], results[i]);
     }
   }
+
   @Test
   public void grownTrieCanBeDeletedWhileBuilderIsReachable() throws Exception {
-    String[] keys = {"a", "\uffff"};
+    // Expand while inserting the second key, after the first key and its value exist.
+    String[] keys = {"a", "b\uffff"};
     TrieBuilder builder = new TrieBuilder(keys, new int[]{17, 23}, keys.length);
     var file = Files.createTempFile("grown-trie", ".trie");
     try {

@@ -100,7 +100,6 @@ public class TrieBuilder {
    * Increases the capacity of the Trie construction buffer
    * 
    * @param newSize The new number of Trie nodes
-   * @throws IOException 
    */
   private void resize(int newSize) {
     IntBuffer expanded = IntBuffer.allocate(newSize * 2);
