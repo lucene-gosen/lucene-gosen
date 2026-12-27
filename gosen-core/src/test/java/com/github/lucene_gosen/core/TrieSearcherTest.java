@@ -109,4 +109,44 @@ public class TrieSearcherTest {
       assertEquals (values[i + 6], results[i]);
     }
   }
+  @Test
+  public void grownTrieCanBeDeletedWhileBuilderIsReachable() throws Exception {
+    String[] keys = {"a", "\uffff"};
+    TrieBuilder builder = new TrieBuilder(keys, new int[]{17, 23}, keys.length);
+    var file = Files.createTempFile("grown-trie", ".trie");
+    try {
+      builder.build(file.toString());
+      assertTrue(Files.size(file) > 1024 * 10 * 8);
+      IntBuffer data = ByteBuffer.wrap(Files.readAllBytes(file)).asIntBuffer();
+      for (int i = 0; i < keys.length; i++) {
+        final String key = keys[i];
+        int[] results = new int[2];
+        CharIterator chars = new CharIterator() {
+          int index;
+          public boolean hasNext() { return index < key.length(); }
+          public char next() { return key.charAt(index++); }
+        };
+        assertEquals(1, TrieSearcher.commonPrefixSearch(data, chars, results));
+        assertEquals(i == 0 ? 17 : 23, results[0]);
+      }
+      Files.delete(file);
+      java.lang.ref.Reference.reachabilityFence(builder);
+    } finally {
+      Files.deleteIfExists(file);
+    }
+  }
+
+  @Test
+  public void failedBuildReleasesOutputFile() throws Exception {
+    TrieBuilder builder = new TrieBuilder(new String[]{"b", "a"}, null, 2);
+    var file = Files.createTempFile("failed-trie", ".trie");
+    try {
+      assertThrows(RuntimeException.class, () -> builder.build(file.toString()));
+      Files.delete(file);
+      java.lang.ref.Reference.reachabilityFence(builder);
+    } finally {
+      Files.deleteIfExists(file);
+    }
+  }
+
 }

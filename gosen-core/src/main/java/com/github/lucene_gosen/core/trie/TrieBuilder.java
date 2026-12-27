@@ -20,11 +20,11 @@
 
 package com.github.lucene_gosen.core.trie;
 
+import java.io.BufferedOutputStream;
+import java.io.DataOutputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.nio.IntBuffer;
-import java.nio.MappedByteBuffer;
-import java.nio.channels.FileChannel;
 import java.util.BitSet;
 import java.util.Vector;
 
@@ -33,20 +33,12 @@ import java.util.Vector;
  */
 public class TrieBuilder {
   
-  /** The file the Trie data is written to */
-  private RandomAccessFile trieFile;
-  
   /**
-   * An expanding MappedByteBuffer used to write the Trie data without holding
-   * the entire Trie in heap memory
-   */
-  private MappedByteBuffer byteBuffer = null;
-  
-  /**
-   * The Trie MappedByteBuffer represented as an IntBuffer
+   * Expanding heap storage for the Trie. Keeping construction off mapped files
+   * allows the output to be deleted immediately after build(), also on Windows.
    */
   private IntBuffer trieDataBuffer = null;
-  
+
   /**
    * A bit field used to track the occupied regions of the Trie data file
    */
@@ -105,20 +97,18 @@ public class TrieBuilder {
   };
   
   /**
-   * Increases the size of the Trie data file
+   * Increases the capacity of the Trie construction buffer
    * 
-   * @param newSize The new size of the file
+   * @param newSize The new number of Trie nodes
    * @throws IOException 
    */
-  private void resize(int newSize) throws IOException {
-    if (byteBuffer != null) {
-      byteBuffer.force();
+  private void resize(int newSize) {
+    IntBuffer expanded = IntBuffer.allocate(newSize * 2);
+    if (trieDataBuffer != null) {
+      expanded.put(trieDataBuffer.duplicate().clear());
+      expanded.clear();
     }
-    
-    trieFile.setLength(newSize * 8);
-    FileChannel indexChannel = trieFile.getChannel();
-    byteBuffer = indexChannel.map(FileChannel.MapMode.READ_WRITE, 0, newSize * 8);
-    trieDataBuffer = byteBuffer.asIntBuffer();
+    trieDataBuffer = expanded;
   }
   
   /**
@@ -283,19 +273,22 @@ public class TrieBuilder {
    * @throws IOException 
    */
   public void build(String filename) throws IOException {
-    this.trieFile = new RandomAccessFile(filename, "rw");
-    this.trieFile.setLength(0);
-    
-    resize(1024 * 10);
-    this.trieDataBuffer.put(0, 1);
-    
-    TrieNode rootNode = new TrieNode(0, 0, 0, this.size);
-    
-    Vector<TrieNode> siblings = fetch(rootNode);
-    insert(siblings);
-    
-    this.byteBuffer.force();
-    this.trieFile.close();
+    try (DataOutputStream output = new DataOutputStream(
+        new BufferedOutputStream(new FileOutputStream(filename)))) {
+      resize(1024 * 10);
+      this.trieDataBuffer.put(0, 1);
+
+      TrieNode rootNode = new TrieNode(0, 0, 0, this.size);
+      Vector<TrieNode> siblings = fetch(rootNode);
+      insert(siblings);
+
+      // Preserve the existing big-endian layout, including unused zero slots.
+      for (int i = 0; i < trieDataBuffer.limit(); i++) {
+        output.writeInt(trieDataBuffer.get(i));
+      }
+    } finally {
+      trieDataBuffer = null;
+    }
   }
   
   /**
