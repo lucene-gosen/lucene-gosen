@@ -28,16 +28,48 @@ import java.util.List;
  * dictionary-provided POS labels; basicForm is "*" when unchanged.
  * Readings and pronunciations must be non-null and contain no null elements;
  * both are defensively copied into unmodifiable lists.
+ *
+ * <p>lemma, orthBase, lForm, kana and pron hold UniDic features. They are never
+ * null: a dictionary without the feature (IPADIC, NAIST-Chasen), an unknown word
+ * or a feature without a value has the empty string.
+ *
+ * @param partOfSpeech POS label of the dictionary
+ * @param conjugationalType conjugation type
+ * @param conjugationalForm conjugation form
+ * @param basicForm base form in the orthography of the text; orthBase for UniDic
+ * @param readings readings of the surface form
+ * @param pronunciations pronunciations of the surface form
+ * @param additionalInformation free-form data attached by filters
+ * @param lemma lexeme, possibly with a gloss (UniDic lemma, e.g. "テスト-test")
+ * @param orthBase base form in the orthography of the text (UniDic orthBase)
+ * @param lForm reading of the lexeme (UniDic lForm)
+ * @param kana reading of the surface form (UniDic kana)
+ * @param pron pronunciation of the surface form (UniDic pron)
  */
 public record Morpheme(String partOfSpeech, String conjugationalType,
     String conjugationalForm, String basicForm, List<String> readings,
-    List<String> pronunciations, String additionalInformation) {
+    List<String> pronunciations, String additionalInformation,
+    String lemma, String orthBase, String lForm, String kana, String pron) {
 
   public Morpheme {
     readings = List.copyOf(readings);
     pronunciations = List.copyOf(pronunciations);
+    lemma = lemma == null ? "" : lemma;
+    orthBase = orthBase == null ? "" : orthBase;
+    lForm = lForm == null ? "" : lForm;
+    kana = kana == null ? "" : kana;
+    pron = pron == null ? "" : pron;
   }
 
+  /** Morpheme without UniDic features. */
+  public Morpheme(String partOfSpeech, String conjugationalType,
+      String conjugationalForm, String basicForm, List<String> readings,
+      List<String> pronunciations, String additionalInformation) {
+    this(partOfSpeech, conjugationalType, conjugationalForm, basicForm,
+        readings, pronunciations, additionalInformation, "", "", "", "", "");
+  }
+
+  /** Morpheme without UniDic features. */
   public Morpheme(String partOfSpeech, String conjugationalType,
       String conjugationalForm, String basicForm, String[] readings,
       String[] pronunciations, String additionalInformation) {
@@ -56,6 +88,11 @@ public record Morpheme(String partOfSpeech, String conjugationalType,
   public List<String> getReadings() { return readings; }
   public List<String> getPronunciations() { return pronunciations; }
   public String getAdditionalInformation() { return additionalInformation; }
+  public String getLemma() { return lemma; }
+  public String getOrthBase() { return orthBase; }
+  public String getLForm() { return lForm; }
+  public String getKana() { return kana; }
+  public String getPron() { return pron; }
 
   @Override
   public String toString() {

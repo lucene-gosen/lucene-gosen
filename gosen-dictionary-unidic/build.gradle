@@ -1,4 +1,6 @@
-dependencies { implementation project(':gosen-core') }
+apply plugin: 'java-test-fixtures'
+
+dependencies { api project(':gosen-core') }
 
 def dictionaryOutput = layout.buildDirectory.dir('dictionary')
 tasks.register('compileUnidic', JavaExec) {
@@ -15,6 +17,18 @@ tasks.register('compileUnidic', JavaExec) {
          project.findProperty('unidicVersion') ?: 'unidic-cwj-202512'
   }
 }
+// Optional directory form whose connection matrix is memory-mapped at run time.
+def expandedOutput = layout.buildDirectory.dir('dictionary-expanded')
+tasks.register('expandUnidic', JavaExec) {
+  dependsOn compileUnidic
+  classpath = sourceSets.main.runtimeClasspath
+  mainClass = 'com.github.lucene_gosen.dictionary.unidic.UnidicExpander'
+  maxHeapSize = '3g'
+  doFirst {
+    delete expandedOutput
+    args dictionaryOutput.get().asFile, expandedOutput.get().asFile
+  }
+}
 // Data are deliberately excluded from the code JAR and ordinary builds.
 tasks.register('dictionaryJar', Jar) {
   dependsOn compileUnidic
@@ -22,11 +36,17 @@ tasks.register('dictionaryJar', Jar) {
   archiveVersion = project.findProperty('unidicVersion') ?: 'unidic-cwj-202512'
   preserveFileTimestamps = false
   reproducibleFileOrder = true
-  from(dictionaryOutput) { into 'com/github/lucene_gosen/dictionary/unidic/data' }
+  from(dictionaryOutput) {
+    exclude 'license/**'
+    into 'com/github/lucene_gosen/dictionary/unidic/data'
+  }
+  from(dictionaryOutput.map { it.dir('license') }) { into 'META-INF/licenses/unidic' }
 }
 test {
   maxHeapSize = '3g'
   if (System.getProperty('unidic.source')) {
     systemProperty 'unidic.source', System.getProperty('unidic.source')
+    // The contents of the distribution are not a declared input.
+    outputs.upToDateWhen { false }
   }
 }

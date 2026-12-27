@@ -6,7 +6,19 @@ dependencies {
   implementation "org.apache.lucene:lucene-codecs:${luceneVersion}"
   implementation "com.ibm.icu:icu4j:${icu4jVersion}"
 
+  testImplementation project(':gosen-dictionary-unidic')
   testImplementation testFixtures(project(':gosen-core'))
+  testImplementation testFixtures(project(':gosen-dictionary-unidic'))
   testImplementation "org.apache.lucene:lucene-test-framework:${luceneVersion}"
   testImplementation "com.carrotsearch.randomizedtesting:randomizedtesting-runner:${randomizedrunnerVersion}"
+}
+
+// Compare with the MeCab reference: -Dunidic.dictionary=<built or expanded UniDic directory>
+test {
+  if (System.getProperty('unidic.dictionary')) {
+    systemProperty 'unidic.dictionary', System.getProperty('unidic.dictionary')
+    maxHeapSize = '3g'
+    // The contents of the dictionary directory are not a declared input.
+    outputs.upToDateWhen { false }
+  }
 }

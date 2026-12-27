@@ -133,4 +133,33 @@ public class TestGosenAnalyzer extends BaseTokenStreamTestCase {
         new String[] { "多く", "学生", "試験", "落ちる" }
     );
   }
+
+  /** The constructor for an opened dictionary gives the same result as the dictionary directory. */
+  @Test
+  public void testOpenedDictionary() throws IOException {
+    String text = "コーヒーを飲んだ。ググればメイフラワーに行けるのか？";
+    for (boolean split : new boolean[] {false, true}) {
+      com.github.lucene_gosen.core.dictionary.Tokenizer tokenizer =
+          new com.github.lucene_gosen.core.tokenizers.ja.JapaneseTokenizer(
+              new com.github.lucene_gosen.dictionary.ipadic.IpadicDictionaryLoader(SenTestUtil.IPADIC_DIR).load(),
+              com.github.lucene_gosen.dictionary.ipadic.SenFactory.unknownPOS, split);
+      try (GosenAnalyzer expected = new GosenAnalyzer(SenTestUtil.IPADIC_DIR, split);
+          GosenAnalyzer actual = new GosenAnalyzer((org.apache.lucene.analysis.CharArraySet) GosenAnalyzer.getDefaultStopSet(),
+              GosenAnalyzer.getDefaultStopTags(), org.apache.lucene.analysis.CharArraySet.EMPTY_SET, tokenizer)) {
+        assertEquals(terms(expected, text), terms(actual, text));
+        assertFalse(terms(actual, text).isEmpty());
+      }
+    }
+  }
+
+  private static java.util.List<String> terms(GosenAnalyzer analyzer, String text) throws IOException {
+    java.util.List<String> terms = new java.util.ArrayList<>();
+    try (org.apache.lucene.analysis.TokenStream stream = analyzer.tokenStream("f", text)) {
+      var term = stream.addAttribute(org.apache.lucene.analysis.tokenattributes.CharTermAttribute.class);
+      stream.reset();
+      while (stream.incrementToken()) terms.add(term.toString());
+      stream.end();
+    }
+    return terms;
+  }
 }

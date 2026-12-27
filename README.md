@@ -86,6 +86,10 @@ luceneVersion = 10.4.0
 * `gosen-dictionary-ipadic`: core only; Sen binary loading, IPADIC/NAIST-Chasen
   preprocessing, compilation and POS mapping; packages
   `com.github.lucene_gosen.dictionary.ipadic.*`.
+* `gosen-dictionary-unidic`: core only; UniDic builder, loader, unknown words and stop
+  tags; package `com.github.lucene_gosen.dictionary.unidic`. It is not part of the combined
+  jars, and the UniDic data are built separately. See
+  [gosen-dictionary-unidic/README.md](gosen-dictionary-unidic/README.md).
 * `gosen-lucene`: core, the IPADIC adapter, Lucene 10.4.0 and icu4j; packages
   `com.github.lucene_gosen.lucene.*`, including all analysis factories.
 
@@ -158,4 +162,5 @@ for M5.
 
 Run all tests, including golden snapshots, with `./gradlew test`.
 
-M2 step 1 API changes are listed in [docs/m2-step1-api-changes.md](docs/m2-step1-api-changes.md).
+M2 step 1 API changes are listed in [docs/m2-step1-api-changes.md](docs/m2-step1-api-changes.md),
+and those of M2 step 4-2 (UniDic) in [docs/m2-step4-2-api-changes.md](docs/m2-step4-2-api-changes.md).

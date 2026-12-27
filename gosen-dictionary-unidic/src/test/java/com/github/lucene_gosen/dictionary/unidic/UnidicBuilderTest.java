@@ -48,7 +48,7 @@ public class UnidicBuilderTest {
       for (Path p : paths.filter(Files::isRegularFile).toList())
         assertArrayEquals(one.relativize(p).toString(), Files.readAllBytes(p), Files.readAllBytes(two.resolve(one.relativize(p))));
     }
-    var data = new UnidicData(one);
+    var data = data(one);
     assertEquals(5, data.entryCount());
     assertEquals(List.of(1, 2), data.lookup("あ"));
     assertEquals(List.of(3), data.lookup("あい"));
@@ -74,7 +74,7 @@ public class UnidicBuilderTest {
   @Test public void weightsBosAndDenseExpansion() throws Exception {
     Path source = fixture(), output = temporary.newFolder().toPath();
     UnidicBuilder.build(source, output, "fixture");
-    var matrix = ConnectionCosts.read(output);
+    var matrix = ConnectionCosts.read(UnidicSource.directory(output));
     short[][] expected = {{7, 8, 9}, {0, 0, -140}, {0, 32767, -32767}};
     short[][] actual = matrix.expand();
     for (int r = 0; r < 3; r++) {
@@ -109,7 +109,7 @@ public class UnidicBuilderTest {
     UnidicBuilder.build(valid, built, "fixture");
     byte[] bytes = Files.readAllBytes(built.resolve("metadata.bin")); bytes[7] = 99;
     Files.write(built.resolve("metadata.bin"), bytes);
-    assertThrows(IOException.class, () -> new UnidicData(built));
+    assertThrows(IOException.class, () -> data(built));
   }
   @Test public void csvEscapesAndMalformedQuotes() throws Exception {
     assertEquals(List.of("", "a,b", "a\"b", ""), Binary.csv(",\"a,b\",\"a\"\"b\","));
@@ -120,7 +120,7 @@ public class UnidicBuilderTest {
     byte[] header = ByteBuffer.allocate(8).putInt(0x55444943).putInt(Binary.VERSION).array();
     for (int n = 0; n < 8; n++) {
       Files.write(directory.resolve("header.bin"), Arrays.copyOf(header, n));
-      assertThrows(IOException.class, () -> Binary.input(directory, "header.bin"));
+      assertThrows(IOException.class, () -> Binary.input(UnidicSource.directory(directory), "header.bin"));
       Files.delete(directory.resolve("header.bin"));
     }
   }
@@ -132,7 +132,7 @@ public class UnidicBuilderTest {
         Files.writeString(source.resolve(name), original.replace(name.equals("lex.csv") ? ",-123," : ",-3,", "," + cost + ","));
         if (cost.equals("-32768") || cost.equals("32767")) {
           UnidicBuilder.build(source, output, "fixture");
-          if (name.equals("lex.csv")) assertEquals(Integer.parseInt(cost), new UnidicData(output).entry(0).cost());
+          if (name.equals("lex.csv")) assertEquals(Integer.parseInt(cost), data(output).entry(0).cost());
         } else assertThrows(IOException.class, () -> UnidicBuilder.build(source, output, "fixture"));
       }
       for (String ids : List.of(",3,1,", ",1,3,")) {
@@ -147,7 +147,7 @@ public class UnidicBuilderTest {
     Files.writeString(source.resolve("lex.csv"), row("\uFF01", "bmp", 1) + row("𠮷", "pair", 1)
         + row("a", "prefix", 1) + row("ab", "longer", 1) + row("xyz", "leaf", 1));
     UnidicBuilder.build(source, output, "fixture");
-    var data = new UnidicData(output);
+    var data = data(output);
     assertEquals(List.of(3), data.lookup("𠮷"));
     assertEquals(List.of(4), data.lookup("\uFF01"));
     assertEquals(List.of(new UnidicData.Match(3, List.of(3))), data.commonPrefixes("x𠮷!", 1));
@@ -171,45 +171,63 @@ public class UnidicBuilderTest {
     Files.writeString(source.resolve("feature.def"), "BIGRAM A:%L[999999999999]/%R[0]\n");
     assertThrows(IOException.class, () -> ConnectionCosts.build(source));
   }
-  private static void putInt(Path file, int offset, int value) throws IOException {
-    byte[] bytes = Files.readAllBytes(file);
+  private static UnidicData data(Path directory) throws IOException { return new UnidicData(UnidicSource.directory(directory)); }
+  private static byte[] withInt(byte[] original, int offset, int value) {
+    byte[] bytes = original.clone();
     ByteBuffer.wrap(bytes).putInt(offset, value);
-    Files.write(file, bytes);
+    return bytes;
+  }
+  /** Loads a new copy each time; loading maps the files, see copyWith. */
+  private void assertRejected(Path dictionary, String name, byte[] contents) throws IOException {
+    Path damaged = temporary.newFolder().toPath();
+    UnidicTestDictionary.copyWith(dictionary, damaged, name, contents);
+    assertThrows(name, IOException.class, () -> UnidicDictionaryLoader.fromDirectory(damaged).load());
   }
   @Test public void corruptTablesAreRejected() throws Exception {
-    Path source = fixture(), output = temporary.newFolder().toPath();
-    UnidicBuilder.build(source, output, "fixture");
+    Path output = temporary.newFolder().toPath();
+    UnidicBuilder.build(fixture(), output, "fixture");
     for (String name : List.of("metadata.bin", "index.bin", "entries.bin", "features.bin", "strings.bin", "pos.bin", "connections.bin", "bos.bin")) {
-      Path file = output.resolve(name);
-      byte[] original = Files.readAllBytes(file);
-      Files.write(file, new byte[]{1}, StandardOpenOption.APPEND);
-      assertThrows(name, IOException.class, () -> new UnidicData(output));
-      Files.write(file, original);
-      Files.write(file, Arrays.copyOf(original, original.length - 1));
-      assertThrows(name, IOException.class, () -> new UnidicData(output));
-      Files.write(file, original);
+      byte[] original = Files.readAllBytes(output.resolve(name));
+      byte[] longer = Arrays.copyOf(original, original.length + 1);
+      longer[original.length] = 1;
+      assertRejected(output, name, longer);
+      assertRejected(output, name, Arrays.copyOf(original, original.length - 1));
     }
     for (String name : List.of("index.bin", "strings.bin", "pos.bin")) {
-      Path file = output.resolve(name);
-      byte[] original = Files.readAllBytes(file);
-      for (int value : new int[]{-1, Integer.MAX_VALUE}) {
-        putInt(file, 8, value);
-        assertThrows(name, IOException.class, () -> new UnidicData(output));
-      }
-      Files.write(file, original);
+      byte[] original = Files.readAllBytes(output.resolve(name));
+      for (int value : new int[]{-1, Integer.MAX_VALUE}) assertRejected(output, name, withInt(original, 8, value));
     }
-    Path features = output.resolve("features.bin");
-    byte[] original = Files.readAllBytes(features);
-    for (int offset : new int[]{12, 16}) for (int value : new int[]{-1, Integer.MAX_VALUE}) {
-      putInt(features, offset, value);
-      assertThrows(IOException.class, () -> new UnidicData(output));
-      Files.write(features, original);
-    }
-    Path trie = output.resolve("trie.bin");
-    for (byte[] bytes : List.of(new byte[0], new byte[3])) {
-      Files.write(trie, bytes);
-      assertThrows(IOException.class, () -> new UnidicData(output));
-    }
+    byte[] features = Files.readAllBytes(output.resolve("features.bin"));
+    for (int offset : new int[]{12, 16}) for (int value : new int[]{-1, Integer.MAX_VALUE})
+      assertRejected(output, "features.bin", withInt(features, offset, value));
+    for (int length : new int[]{0, 3, 8}) assertRejected(output, "trie.bin", new byte[length]);
+  }
+  @Test public void referencesThatWouldFailDuringLookupAreRejected() throws Exception {
+    Path output = temporary.newFolder().toPath();
+    UnidicBuilder.build(fixture(), output, "fixture");
+    byte[] entries = Files.readAllBytes(output.resolve("entries.bin"));
+    for (int ids : new int[]{0x7FFF0001, 0x00017FFF, 0xFFFF0001}) // left ID, right ID
+      assertRejected(output, "entries.bin", withInt(entries, 12, ids));
+  }
+  @Test public void corruptTrieIsRejected() throws Exception {
+    Path output = temporary.newFolder().toPath();
+    UnidicBuilder.build(fixture(), output, "fixture");
+    byte[] trie = Files.readAllBytes(output.resolve("trie.bin"));
+    var ints = ByteBuffer.wrap(trie).asIntBuffer();
+    int nodes = trie.length / 8;
+    // Root base: negative, out of range, or inside the trie but wrong.
+    for (int base : new int[]{-100, Integer.MIN_VALUE, 0, 2, nodes, Integer.MAX_VALUE})
+      assertRejected(output, "trie.bin", withInt(trie, 0, base));
+    // With check 1, a negative root also looks like a node that is not a terminal.
+    assertRejected(output, "trie.bin", withInt(withInt(trie, 0, -100000), 4, 1));
+    int terminal = 1, inner = 1, free = 1;
+    while (ints.get(2 * terminal) >= 0) terminal++;
+    while (ints.get(2 * inner) <= 0) inner++;
+    while (ints.get(2 * free + 1) != 0) free++;
+    for (int value : new int[]{-1000, Integer.MIN_VALUE}) assertRejected(output, "trie.bin", withInt(trie, 8 * terminal, value));
+    for (int value : new int[]{-1, 1, nodes, Integer.MAX_VALUE}) assertRejected(output, "trie.bin", withInt(trie, 8 * inner, value));
+    for (int check : new int[]{-1, 0, nodes - 1, nodes}) assertRejected(output, "trie.bin", withInt(trie, 8 * inner + 4, check));
+    assertRejected(output, "trie.bin", withInt(trie, 8 * free, nodes - 1));
   }
   @Test public void corruptConnectionWeightsAreRejected() throws Exception {
     Path source = fixture(), output = temporary.newFolder().toPath();
@@ -222,16 +240,16 @@ public class UnidicBuilderTest {
     for (int value : new int[]{0, 65535}) {
       byte[] bytes = original.clone(); ByteBuffer.wrap(bytes).putChar(columnsAt, (char) value);
       Files.write(file, bytes);
-      assertThrows(IOException.class, () -> ConnectionCosts.read(output));
+      assertThrows(IOException.class, () -> ConnectionCosts.read(UnidicSource.directory(output)));
     }
     byte[] duplicate = original.clone();
     ByteBuffer.wrap(duplicate).putChar(columnsAt + 2, buffer.getChar(columnsAt));
     Files.write(file, duplicate);
-    assertThrows(IOException.class, () -> ConnectionCosts.read(output));
+    assertThrows(IOException.class, () -> ConnectionCosts.read(UnidicSource.directory(output)));
     for (double value : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
       byte[] bytes = original.clone(); ByteBuffer.wrap(bytes).putDouble(columnsAt + 2 * count, value);
       Files.write(file, bytes);
-      assertThrows(IOException.class, () -> ConnectionCosts.read(output));
+      assertThrows(IOException.class, () -> ConnectionCosts.read(UnidicSource.directory(output)));
     }
   }
 

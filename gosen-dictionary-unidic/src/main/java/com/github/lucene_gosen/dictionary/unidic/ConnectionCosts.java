@@ -5,6 +5,7 @@ import java.nio.*;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.util.*;
+import java.util.function.IntFunction;
 import java.util.regex.*;
 import java.util.stream.IntStream;
 
@@ -178,13 +179,66 @@ final class ConnectionCosts {
     }
     return cost(sum);
   }
-  /** Dense rows suitable for the 4-2 loader. Approximately 1 GiB for CWJ 202512.
+  /** Dense rows, used to verify the format. Approximately 1 GiB for CWJ 202512.
    * @return new dense rows indexed by right ID, then left ID
    */
   short[][] expand() {
     short[][] rows = new short[rightSize][];
     IntStream.range(0, rightSize).parallel().forEach(r -> rows[r] = expandRow(r));
     return rows;
+  }
+  /** Expand without storing equal rows and columns twice. IDs whose weighted
+   * features are the same have equal costs, so duplicates are found before expanding.
+   * @return matrix with the same cells as {@link #expand()}
+   */
+  ConnectionMatrix expandShared() {
+    // The BOS row is stored separately from the weights, so it is part of a column's
+    // identity and is never shared with another row.
+    // A feature without any weight adds nothing, exactly like an absent feature (0).
+    var weightedLeft = new ArrayList<BitSet>();
+    for (var t : templates) {
+      var used = new BitSet();
+      for (char column : t.columns) used.set(column);
+      weightedLeft.add(used);
+    }
+    char[] columnOf = new char[leftSize], rowOf = new char[rightSize];
+    int[] columns = distinct(columnOf, l -> {
+      char[] key = new char[templates.size() + 1];
+      for (int t = 0; t < templates.size(); t++) {
+        char id = templates.get(t).left[l];
+        key[t] = weightedLeft.get(t).get(id) ? id : 0;
+      }
+      key[templates.size()] = (char) bos[l];
+      return new String(key);
+    });
+    int[] rows = distinct(rowOf, r -> {
+      if (r == 0) return "";
+      char[] key = new char[templates.size()];
+      for (int t = 0; t < key.length; t++) {
+        var template = templates.get(t);
+        char id = template.right[r];
+        key[t] = template.starts[id] < template.starts[id + 1] ? id : 0;
+      }
+      return new String(key);
+    });
+    short[][] costs = new short[rows.length][];
+    IntStream.range(0, rows.length).parallel().forEach(i -> {
+      short[] row = expandRow(rows[i]), stored = new short[columns.length];
+      for (int c = 0; c < stored.length; c++) stored[c] = row[columns[c]];
+      costs[i] = stored;
+    });
+    return new ConnectionMatrix(rowOf, columnOf, costs);
+  }
+  /** Fill the group of every ID and return the first ID of each group. */
+  private static int[] distinct(char[] groupOf, IntFunction<String> key) {
+    var groups = new HashMap<String, Integer>();
+    int[] first = new int[groupOf.length];
+    for (int id = 0; id < groupOf.length; id++) {
+      Integer group = groups.putIfAbsent(key.apply(id), groups.size());
+      if (group == null) first[group = groups.size() - 1] = id;
+      groupOf[id] = (char) (int) group;
+    }
+    return Arrays.copyOf(first, groups.size());
   }
   /** Verify every cell against the source MeCab matrix using bounded batches of rows.
    * @param matrix source matrix.bin path
@@ -262,14 +316,14 @@ final class ConnectionCosts {
     }
   }
   /** Read weights and the BOS row.
-   * @param directory built dictionary directory
+   * @param source built dictionary
    * @return decoded connection representation
    * @throws IOException if the format is unsupported, malformed, or unreadable
    */
-  static ConnectionCosts read(Path directory) throws IOException {
+  static ConnectionCosts read(UnidicSource source) throws IOException {
     int nr, nl;
     var templates = new ArrayList<Template>();
-    try (var in = Binary.input(directory, "connections.bin")) {
+    try (var in = Binary.input(source, "connections.bin")) {
       nr = in.readInt(); nl = in.readInt(); int count = in.readInt();
       if (nr < 1 || nr > 32768 || nl < 1 || nl > 32768 || count < 1 || count > 10000) throw new IOException("Invalid connection dimensions");
       for (int q = 0; q < count; q++) {
@@ -281,7 +335,7 @@ final class ConnectionCosts {
         int[] starts = new int[size];
         for (int i = 0; i < size; i++) starts[i] = in.readInt();
         int n = in.readInt();
-        if (n < 0 || n > 100000000 || n > Files.size(directory.resolve("connections.bin")) / 10) throw new IOException("Invalid weight count");
+        if (n < 0 || n > in.available() / 10) throw new IOException("Invalid weight count");
         char[] columns = new char[n]; double[] weights = new double[n];
         for (int i = 0; i < n; i++) columns[i] = in.readChar();
         for (int i = 0; i < n; i++) weights[i] = in.readDouble();
@@ -304,7 +358,7 @@ final class ConnectionCosts {
       if (in.read() != -1) throw new IOException("Trailing connection data");
     }
     short[] bos = new short[nl];
-    try (var in = Binary.input(directory, "bos.bin")) {
+    try (var in = Binary.input(source, "bos.bin")) {
       if (in.readInt() != nl) throw new IOException("Invalid BOS length");
       for (int i = 0; i < nl; i++) bos[i] = in.readShort();
       if (in.read() != -1) throw new IOException("Trailing BOS data");

@@ -88,8 +88,9 @@ import org.junit.Test;
  * (see {@code gosen-lucene/src/test/resources/golden/README.md}).
  *
  * <p>This does not apply to UniDic. {@code golden/unidic/mecab-reference.golden.txt} is a
- * reference made with MeCab, not a snapshot of the gosen output. It is not read by this test and
- * {@code GOSEN_GOLDEN_UPDATE} does not update it; the README describes how it is generated.
+ * reference made with MeCab, not a snapshot of the gosen output. {@link UnidicGoldenTest} compares
+ * gosen with it. {@code GOSEN_GOLDEN_UPDATE} does not update it; the README describes how it is
+ * generated.
  */
 public class GoldenTokenizationTest {
 
@@ -144,10 +145,6 @@ public class GoldenTokenizationTest {
   public void testUnescapeNonHexUnicodeEscape() {
     unescape("\\u30G0");
   }
-
-  // There is no UniDic test yet. golden/unidic/ holds a MeCab reference, which is not created or
-  // updated with GOSEN_GOLDEN_UPDATE. How the UniDic support is compared with it is decided when
-  // that support is added; see golden/README.md.
 
   // ---------------------------------------------------------------------------------------------
 
@@ -310,7 +307,7 @@ public class GoldenTokenizationTest {
     return sb.toString();
   }
 
-  private static String list(List<String> values) {
+  static String list(List<String> values) {
     if (values == null) {
       return "<null>";
     }
@@ -339,7 +336,8 @@ public class GoldenTokenizationTest {
         case '\r': sb.append("\\r"); break;
         default:
           if (Character.isISOControl(c) || Character.isSurrogate(c) && !isPairedSurrogate(s, i)
-              || c == ',' || c == '[' || c == ']' || c == '\u3000' || c == '\u00a0') {
+              || c == ',' || c == '[' || c == ']' || c == '\u3000' || c == '\u00a0'
+              || c == '\u2028' || c == '\u2029') {
             sb.append(String.format("\\u%04X", (int) c));
           } else {
             sb.append(c);

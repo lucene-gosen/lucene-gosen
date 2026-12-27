@@ -133,6 +133,9 @@ public class ViterbiLatticeTest {
     assertEquals(1, result.size());
     assertEquals("ab", result.get(0).getSurface());
     assertEquals(List.of("constrained"), result.get(0).getMorpheme().getReadings());
+    // The conjugation of the tokenizer's unknown word is kept; IPADIC has none.
+    assertNull(result.get(0).getMorpheme().getConjugationalType());
+    assertNull(result.get(0).getMorpheme().getConjugationalForm());
   }
 
   /** Zero connection costs make lookup order and EOS predecessors observable. */
