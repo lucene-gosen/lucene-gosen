@@ -109,4 +109,56 @@ public class TrieSearcherTest {
       assertEquals (values[i + 6], results[i]);
     }
   }
+
+  @Test
+  public void grownTrieCanBeDeletedWhileBuilderIsReachable() throws Exception {
+    // Expand while inserting the second key, after the first key and its value exist.
+    assertGrownTrieCanBeDeleted(new String[]{"a", "b\uffff"}, new int[]{17, 23});
+  }
+
+  @Test
+  public void grownTrieWithSeveralSiblingsCanBeDeletedWhileBuilderIsReachable() throws Exception {
+    // The first sibling fits; the last sibling forces the construction buffer to expand.
+    assertGrownTrieCanBeDeleted(new String[]{"a", "ba", "b\uffff"}, new int[]{17, 23, 29});
+  }
+
+  private void assertGrownTrieCanBeDeleted(String[] keys, int[] values) throws Exception {
+    TrieBuilder builder = new TrieBuilder(keys, values, keys.length);
+    var file = Files.createTempFile("grown-trie", ".trie");
+    try {
+      builder.build(file.toString());
+      assertTrue(Files.size(file) > 1024 * 10 * 8);
+      IntBuffer data = ByteBuffer.wrap(Files.readAllBytes(file)).asIntBuffer();
+      for (int i = 0; i < keys.length; i++) {
+        final String key = keys[i];
+        int[] results = new int[2];
+        CharIterator chars = new CharIterator() {
+          int index;
+          public boolean hasNext() { return index < key.length(); }
+          public char next() { return key.charAt(index++); }
+        };
+        assertEquals(1, TrieSearcher.commonPrefixSearch(data, chars, results));
+        assertEquals(values[i], results[0]);
+      }
+      Files.delete(file);
+      java.lang.ref.Reference.reachabilityFence(builder);
+    } finally {
+      Files.deleteIfExists(file);
+    }
+  }
+
+  @Test
+  public void failedBuildReleasesOutputFile() throws Exception {
+    TrieBuilder builder = new TrieBuilder(new String[]{"b", "a"}, null, 2);
+    var file = Files.createTempFile("failed-trie", ".trie");
+    try {
+      assertThrows(RuntimeException.class, () -> builder.build(file.toString()));
+      assertEquals(0L, Files.size(file));
+      Files.delete(file);
+      java.lang.ref.Reference.reachabilityFence(builder);
+    } finally {
+      Files.deleteIfExists(file);
+    }
+  }
+
 }
