@@ -123,6 +123,34 @@ public class TrieSearcherTest {
   }
 
   @Test
+  public void doesNotGrowWhenLastSiblingFitsAtCapacityBoundary() throws Exception {
+    // begin + the last sibling's code == 10239, the last valid initial node.
+    String[] keys = {"a", "\u27fd"};
+    int[] values = {17, 23};
+    TrieBuilder builder = new TrieBuilder(keys, values, keys.length);
+    var file = Files.createTempFile("boundary-trie", ".trie");
+    try {
+      builder.build(file.toString());
+      assertEquals(1024L * 10 * 8, Files.size(file));
+      IntBuffer data = ByteBuffer.wrap(Files.readAllBytes(file)).asIntBuffer();
+      assertEquals(1, data.get(10239 * 2 + 1));
+      for (int i = 0; i < keys.length; i++) {
+        final String key = keys[i];
+        int[] results = new int[2];
+        CharIterator chars = new CharIterator() {
+          int index;
+          public boolean hasNext() { return index < key.length(); }
+          public char next() { return key.charAt(index++); }
+        };
+        assertEquals(1, TrieSearcher.commonPrefixSearch(data, chars, results));
+        assertEquals(values[i], results[0]);
+      }
+    } finally {
+      Files.deleteIfExists(file);
+    }
+  }
+
+  @Test
   public void growsWhenFirstSiblingReachesCapacity() throws Exception {
     // code + 1 == 10240: position reaches the first node beyond capacity.
     assertGrownTrieCanBeDeleted(new String[]{"\u27fe"}, new int[]{17});
