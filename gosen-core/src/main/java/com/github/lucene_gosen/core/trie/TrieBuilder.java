@@ -180,7 +180,7 @@ public class TrieBuilder {
     while (true) {
       
       position++;
-      if (position > (trieDataBuffer.limit() >> 1)) {
+      if (position >= (trieDataBuffer.limit() >> 1)) {
         resize((int)(position * 1.05));
       }
       
@@ -195,7 +195,7 @@ public class TrieBuilder {
       begin = position - siblings.get(0).code;
       
       int t = begin + siblings.get(siblings.size() - 1).code;
-      if (t > (trieDataBuffer.limit() >> 1)) {
+      if (t >= (trieDataBuffer.limit() >> 1)) {
         resize((int) (t * 1.05));
       }
       

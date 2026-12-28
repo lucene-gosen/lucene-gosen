@@ -165,8 +165,8 @@ with the dense matrix kept alive. No real data or generated binaries are committ
 Validated on 2026-12-26 with full CWJ 202512, JDK 21, Apple M4 Pro (12 logical CPUs),
 `-Xmx3g`: 514,752,750 cells, zero mismatches; 1,027,505 lexical rows and all retained fields
 match. Build 7.4 s, dense expansion 1.5 s, full matrix comparison 1.8 s; one warm-machine
-run, not a cross-platform benchmark. The 14-file output totals 97,286,638 bytes; the
-reproducible data JAR is 40,146,901 bytes. It is larger than step 2's 36.2 MB prototype
+run, not a cross-platform benchmark. The 14-file output totals 97,286,598 bytes, including
+15,172,728 bytes for `trie.bin`; the reproducible data JAR is 40,146,901 bytes. It is larger than step 2's 36.2 MB prototype
 because this implementation reuses the existing core trie and uses straightforward int32
 feature references/offsets instead of all prototype-specific packing and surface-equality
 flags.
