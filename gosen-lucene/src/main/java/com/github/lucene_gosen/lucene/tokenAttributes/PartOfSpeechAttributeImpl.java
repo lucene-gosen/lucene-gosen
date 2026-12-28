@@ -19,7 +19,6 @@ package com.github.lucene_gosen.lucene.tokenAttributes;
 
 import com.github.lucene_gosen.core.dictionary.Morpheme;
 
-import com.github.lucene_gosen.lucene.ToStringUtil;
 import org.apache.lucene.util.AttributeImpl;
 import org.apache.lucene.util.AttributeReflector;
 
@@ -51,7 +50,8 @@ public class PartOfSpeechAttributeImpl extends AttributeImpl implements PartOfSp
   @Override
   public void reflectWith(AttributeReflector reflector) {
     String partOfSpeech = getPartOfSpeech();
-    String en = partOfSpeech == null ? null : ToStringUtil.getPOSTranslation(partOfSpeech);
+    // Resolved by the dictionary; null if it has no English labels.
+    String en = morpheme == null ? null : morpheme.getPartOfSpeechEnglishLabel();
     reflector.reflect(PartOfSpeechAttribute.class, "partOfSpeech", partOfSpeech);
     reflector.reflect(PartOfSpeechAttribute.class, "partOfSpeech (en)", en);
   }

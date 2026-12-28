@@ -17,53 +17,14 @@
 
 package com.github.lucene_gosen.lucene;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.Properties;
 
 /**
- * English display labels for IPADIC and compatible NAIST-Chasen tags, and reading romanization.
- * Primarily used by token attributes when reflecting their values.
+ * English display labels for IPADIC and NAIST-Chasen conjugations, and reading romanization.
+ * Primarily used by token attributes when reflecting their values. English part-of-speech labels
+ * come from the dictionary, see {@link com.github.lucene_gosen.core.dictionary.PartOfSpeech#englishLabel()}.
  */
 public class ToStringUtil {
-  // Isolate POS resource initialization failures from the other display utilities.
-  private static class POSTranslationsHolder {
-    private static final Properties TRANSLATIONS = loadPOSTranslations();
-  }
-
-  private static Properties loadPOSTranslations() {
-    String resource = "/com/github/lucene_gosen/dictionary/ipadic/pos-translations.properties";
-    try (InputStream stream = ToStringUtil.class.getResourceAsStream(resource)) {
-      if (stream == null) {
-        throw new IllegalStateException("Missing POS translations: " + resource);
-      }
-      Properties translations = new Properties();
-      translations.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
-      return translations;
-    } catch (IOException e) {
-      throw new IllegalStateException("Cannot load POS translations: " + resource, e);
-    }
-  }
-
-  /**
-   * Returns the English display label for an IPADIC or compatible NAIST-Chasen POS tag.
-   * Primarily used by {@link
-   * com.github.lucene_gosen.lucene.tokenAttributes.PartOfSpeechAttributeImpl#reflectWith}.
-   *
-   * @param s POS tag, or {@code null}
-   * @return the display label, or {@code null} for null or unknown tags
-   * @throws ExceptionInInitializerError if the POS resource cannot be loaded on the first
-   *     non-null lookup (with an {@link IllegalStateException} cause)
-   * @throws NoClassDefFoundError on subsequent non-null lookups after that initialization
-   *     failure; romanization and conjugation translations remain available
-   */
-  public static String getPOSTranslation(String s) {
-    return s == null ? null : POSTranslationsHolder.TRANSLATIONS.getProperty(s);
-  }
-  
   // Conjugation type/form maps intentionally remain inline for M1 step 3.
   // a translation map for conjugational types, only used for reflectWith
   private static final HashMap<String,String> conjTypeTranslations = new HashMap<String,String>();

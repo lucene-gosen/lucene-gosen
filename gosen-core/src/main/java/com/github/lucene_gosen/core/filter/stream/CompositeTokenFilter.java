@@ -199,13 +199,29 @@ public class CompositeTokenFilter implements StreamFilter {
                                            mergedBasicForm,
                                            getReadings(token1, token2),
                                            getPronunciations(token1, token2),
-                                           token1.getMorpheme().getAdditionalInformation());
+                                           token1.getMorpheme().getAdditionalInformation())
+        .withPartOfSpeechEnglishLabel(englishLabel(newPartOfSpeech, token1, token2));
     
     return new Token(mergedSurface, token1.getCost() + token2.getCost(),
         token1.getStart(), token1.getLength() + token2.getLength(),
         mergedMorpheme, token1.isSentenceStart());
   }
   
+  /**
+   * The rules only have part-of-speech codes. The English label is known if one of the
+   * merged tokens has the same code; otherwise there is none.
+   */
+  private static String englishLabel(String partOfSpeech, Token... tokens) {
+    for (Token token : tokens) {
+      Morpheme morpheme = token.getMorpheme();
+      if (partOfSpeech.equals(morpheme.getPartOfSpeech())
+          && morpheme.getPartOfSpeechEnglishLabel() != null) {
+        return morpheme.getPartOfSpeechEnglishLabel();
+      }
+    }
+    return null;
+  }
+
   private String[] getReadings(Token token1, Token token2) {
     StringBuilder readings = null;
     

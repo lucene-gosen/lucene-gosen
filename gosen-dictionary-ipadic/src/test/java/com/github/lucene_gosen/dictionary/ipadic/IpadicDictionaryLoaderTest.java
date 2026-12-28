@@ -45,6 +45,9 @@ public class IpadicDictionaryLoaderTest {
     // A normal parent-first child of the test loader would not achieve this.
     URL[] urls = {
         IpadicDictionaryLoader.class.getProtectionDomain().getCodeSource().getLocation(),
+        // The POS resources of the module; Gradle has them in a separate directory here.
+        Path.of(IpadicDictionaryLoader.class.getResource("pos-translations.properties").toURI())
+            .resolve("../../../../../..").normalize().toUri().toURL(),
         Dictionary.class.getProtectionDomain().getCodeSource().getLocation(),
         Path.of(dictionaryPath).toUri().toURL()
     };
@@ -79,6 +82,22 @@ public class IpadicDictionaryLoaderTest {
       assertEquals(1, cache.size());
       assertTrue(cache.containsKey(""));
     }
+  }
+
+  /** The .sen files are visible only to a child of the loader that has this module. */
+  @Test
+  public void dictionaryInChildClassLoader() throws Exception {
+    String dictionaryPath = "dictionary/ipadic/compiled-dictionaries/";
+    String text = "東京都に行きました。";
+    URL[] urls = {Path.of(dictionaryPath).toUri().toURL()};
+    try (URLClassLoader child = new URLClassLoader(urls, IpadicDictionaryLoader.class.getClassLoader())) {
+      Dictionary dictionary = IpadicDictionaryLoader.fromClasspath(child).load();
+      assertEquals(SenFactory.getTextTokenizer(dictionaryPath
+              + "com/github/lucene_gosen/dictionary/ipadic", false).tokenize(text),
+          new TextTokenizer(new JapaneseTokenizer(dictionary, "未知語", false)).tokenize(text));
+    }
+    assertThrows(FileNotFoundException.class, () -> IpadicDictionaryLoader.fromClasspath().load());
+    assertThrows(NullPointerException.class, () -> IpadicDictionaryLoader.fromClasspath(null));
   }
 
   private static void assertTokenization(List<?> expected, String text,

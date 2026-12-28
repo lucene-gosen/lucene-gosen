@@ -86,17 +86,36 @@ public abstract class Tokenizer {
    * 
    * @param dictionary The {@link Dictionary} to search within
    * @param unknownPartOfSpeechDescription The part-of-speech code to use for
-   *        unknown tokens
+   *        unknown tokens. They have no English label.
    * @param tokenizeUnknownKatakana Grouping unknown tokens as one token
    */
   public Tokenizer(Dictionary dictionary, String unknownPartOfSpeechDescription, boolean tokenizeUnknownKatakana) {
+    this(dictionary, unknownPartOfSpeechDescription, null, tokenizeUnknownKatakana);
+  }
+
+  /**
+   * Constructs a new {@link Tokenizer} whose unknown tokens also have an English label
+   *
+   * @param dictionary The {@link Dictionary} to search within
+   * @param unknownPartOfSpeech The part of speech to use for unknown tokens. Only
+   *        {@link PartOfSpeech#label()} and {@link PartOfSpeech#englishLabel()} are used;
+   *        the conjugation of unknown tokens is null, as in the other constructor.
+   * @param tokenizeUnknownKatakana Grouping unknown tokens as one token
+   */
+  public Tokenizer(Dictionary dictionary, PartOfSpeech unknownPartOfSpeech, boolean tokenizeUnknownKatakana) {
+    this(dictionary, unknownPartOfSpeech.label(), unknownPartOfSpeech.englishLabel(), tokenizeUnknownKatakana);
+  }
+
+  private Tokenizer(Dictionary dictionary, String unknownPartOfSpeechDescription, String unknownEnglishLabel,
+      boolean tokenizeUnknownKatakana) {
     this.dictionary = dictionary;
     this.unknownPartOfSpeechDescription = unknownPartOfSpeechDescription;
     
     this.bosCandidate = dictionary.getBOSToken().at(0, 0, 0);
     this.eosCandidate = dictionary.getEOSToken().at(0, 0, 0);
     Morpheme unknownMorpheme = new Morpheme(unknownPartOfSpeechDescription,
-        null, null, "*", new String[0], new String[0], null);
+        null, null, "*", new String[0], new String[0], null)
+        .withPartOfSpeechEnglishLabel(unknownEnglishLabel);
     this.unknownCandidate = dictionary.getUnknownToken()
         .withDictionaryCost((short) 30000).withMorpheme(unknownMorpheme);
 

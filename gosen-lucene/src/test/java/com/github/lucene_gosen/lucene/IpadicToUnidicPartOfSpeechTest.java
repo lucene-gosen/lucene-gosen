@@ -52,6 +52,7 @@ public class IpadicToUnidicPartOfSpeechTest {
   public void missingResourcesAreNamed() throws Exception {
     Map<String, String> owners = Map.of(
         IpadicPartOfSpeechMapper.class.getName() + "$UnidicTable", "unidic-pos.tsv",
+        IpadicPartOfSpeechMapper.class.getName() + "$EnglishLabels", "pos-translations.properties",
         UnidicStopTags.class.getName(), "stoptags_unidic.txt");
     URL[] urls = {codeSource(PartOfSpeech.class), codeSource(IpadicPartOfSpeechMapper.class), codeSource(UnidicStopTags.class)};
     try (URLClassLoader loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader()) {

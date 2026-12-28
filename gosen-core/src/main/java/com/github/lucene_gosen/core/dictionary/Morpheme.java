@@ -22,6 +22,7 @@ package com.github.lucene_gosen.core.dictionary;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Immutable, thread-safe, fully decoded morpheme data. Part of speech uses
@@ -45,11 +46,15 @@ import java.util.List;
  * @param lForm reading of the lexeme (UniDic lForm)
  * @param kana reading of the surface form (UniDic kana)
  * @param pron pronunciation of the surface form (UniDic pron)
+ * @param partOfSpeechEnglishLabel {@link PartOfSpeech#englishLabel()} of the part of speech;
+ *     null if there is none. It is for display only, so {@code equals}, {@code hashCode}
+ *     and {@code toString} ignore it.
  */
 public record Morpheme(String partOfSpeech, String conjugationalType,
     String conjugationalForm, String basicForm, List<String> readings,
     List<String> pronunciations, String additionalInformation,
-    String lemma, String orthBase, String lForm, String kana, String pron) {
+    String lemma, String orthBase, String lForm, String kana, String pron,
+    String partOfSpeechEnglishLabel) {
 
   public Morpheme {
     readings = List.copyOf(readings);
@@ -59,6 +64,15 @@ public record Morpheme(String partOfSpeech, String conjugationalType,
     lForm = lForm == null ? "" : lForm;
     kana = kana == null ? "" : kana;
     pron = pron == null ? "" : pron;
+  }
+
+  /** Morpheme without an English part-of-speech label. */
+  public Morpheme(String partOfSpeech, String conjugationalType,
+      String conjugationalForm, String basicForm, List<String> readings,
+      List<String> pronunciations, String additionalInformation,
+      String lemma, String orthBase, String lForm, String kana, String pron) {
+    this(partOfSpeech, conjugationalType, conjugationalForm, basicForm, readings,
+        pronunciations, additionalInformation, lemma, orthBase, lForm, kana, pron, null);
   }
 
   /** Morpheme without UniDic features. */
@@ -93,6 +107,37 @@ public record Morpheme(String partOfSpeech, String conjugationalType,
   public String getLForm() { return lForm; }
   public String getKana() { return kana; }
   public String getPron() { return pron; }
+  public String getPartOfSpeechEnglishLabel() { return partOfSpeechEnglishLabel; }
+
+  /**
+   * Changes only the English part-of-speech label.
+   *
+   * @param label the new label, or null for none
+   * @return a morpheme that is equal to this one
+   */
+  public Morpheme withPartOfSpeechEnglishLabel(String label) {
+    return new Morpheme(partOfSpeech, conjugationalType, conjugationalForm, basicForm, readings,
+        pronunciations, additionalInformation, lemma, orthBase, lForm, kana, pron, label);
+  }
+
+  @Override
+  public boolean equals(Object object) {
+    return object instanceof Morpheme other
+        && Objects.equals(partOfSpeech, other.partOfSpeech)
+        && Objects.equals(conjugationalType, other.conjugationalType)
+        && Objects.equals(conjugationalForm, other.conjugationalForm)
+        && Objects.equals(basicForm, other.basicForm)
+        && readings.equals(other.readings) && pronunciations.equals(other.pronunciations)
+        && Objects.equals(additionalInformation, other.additionalInformation)
+        && lemma.equals(other.lemma) && orthBase.equals(other.orthBase)
+        && lForm.equals(other.lForm) && kana.equals(other.kana) && pron.equals(other.pron);
+  }
+
+  @Override
+  public int hashCode() {
+    return Objects.hash(partOfSpeech, conjugationalType, conjugationalForm, basicForm, readings,
+        pronunciations, additionalInformation, lemma, orthBase, lForm, kana, pron);
+  }
 
   @Override
   public String toString() {

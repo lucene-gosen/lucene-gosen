@@ -97,8 +97,11 @@ Build the separate libraries with `./gradlew :gosen-core:jar :gosen-dictionary-i
 The jars are under each module's `build/libs/`. Use all three jars with the Lucene
 adapter. These separate jars do not bundle a compiled dictionary or runtime dependencies.
 The dictionary adapter jar and sources jar own IPADIC's
-`pos-translations.properties`. The Lucene utility retains its fixed resource lookup
-until M2 step 5 (ClassLoader/JPMS support).
+`pos-translations.properties`. The adapter reads it and puts the English label into
+each `PartOfSpeech`, so the dictionary adapter may be in a child class loader of
+`gosen-lucene`. In that arrangement, open the dictionary yourself and use the constructors of
+`GosenTokenizer` and `GosenAnalyzer` that take a core `Tokenizer`; those with a `dictionaryDir`,
+and `GosenTokenizerFactory`, need the adapter in the class loader of `gosen-lucene`.
 Also provide compiled dictionary resources (IPADIC or NAIST Chasen) under
 `com/github/lucene_gosen/dictionary/ipadic/` on the classpath, or configure an explicit
 `dictionaryDir` pointing to the directory containing the `.sen` files. Add
@@ -119,14 +122,14 @@ The core API accepts an opened, format-independent `Dictionary` and supports
 both text and Reader input. Import `DictionaryLoader` from
 `com.github.lucene_gosen.core.dictionary.spi`, the model from
 `com.github.lucene_gosen.core.dictionary`, `JapaneseTokenizer` from
-`com.github.lucene_gosen.core.tokenizers.ja`, and `IpadicDictionaryLoader` from
-`com.github.lucene_gosen.dictionary.ipadic`:
+`com.github.lucene_gosen.core.tokenizers.ja`, and `IpadicDictionaryLoader`
+and `IpadicPartOfSpeechMapper` from `com.github.lucene_gosen.dictionary.ipadic`:
 
 ```java
 DictionaryLoader loader = new IpadicDictionaryLoader(dictionaryDir);
 Dictionary dictionary = loader.load();
 TextTokenizer tokenizer = new TextTokenizer(
-    new JapaneseTokenizer(dictionary, "未知語", false));
+    new JapaneseTokenizer(dictionary, new IpadicPartOfSpeechMapper().map("未知語"), false));
 List<Token> snapshot = tokenizer.tokenize("東京都"); // owned, unmodifiable list
 TokenCursor cursor = tokenizer.tokenize(reader);    // caller owns the Reader
 for (Token token; (token = cursor.next()) != null; ) {
@@ -134,6 +137,9 @@ for (Token token; (token = cursor.next()) != null; ) {
 }
 int finalOffset = cursor.end();
 ```
+
+`IpadicDictionaryLoader.fromClasspath(classLoader)` reads the compiled dictionary through
+the given class loader.
 
 `Token` is an immutable result containing a `Morpheme`, surface, UTF-16 range,
 accumulated Viterbi cost and sentence-start flag. Retained tokens survive later
@@ -163,4 +169,5 @@ for M5.
 Run all tests, including golden snapshots, with `./gradlew test`.
 
 M2 step 1 API changes are listed in [docs/m2-step1-api-changes.md](docs/m2-step1-api-changes.md),
-and those of M2 step 4-2 (UniDic) in [docs/m2-step4-2-api-changes.md](docs/m2-step4-2-api-changes.md).
+those of M2 step 4-2 (UniDic) in [docs/m2-step4-2-api-changes.md](docs/m2-step4-2-api-changes.md),
+and those of M2 step 5 (class loaders) in [docs/m2-step5-api-changes.md](docs/m2-step5-api-changes.md).

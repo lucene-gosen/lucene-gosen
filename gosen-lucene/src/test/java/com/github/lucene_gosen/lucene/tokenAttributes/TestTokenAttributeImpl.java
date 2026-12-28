@@ -219,11 +219,25 @@ public class TestTokenAttributeImpl extends LuceneTestCase {
   @Test
   public void testPartOfSpeechAttributeReflectWith() {
     PartOfSpeechAttributeImpl attr = new PartOfSpeechAttributeImpl();
-    attr.setMorpheme(makeMorpheme());
+    attr.setMorpheme(makeMorpheme().withPartOfSpeechEnglishLabel("noun-common"));
     Map<String, Object> map = new HashMap<>();
     attr.reflectWith((clazz, key, value) -> map.put(key, value));
     assertEquals("名詞-一般", map.get("partOfSpeech"));
     assertEquals("noun-common", map.get("partOfSpeech (en)"));
+
+    // A morpheme made only from a tag has no label, even if IPADIC has the same tag.
+    attr.setMorpheme(makeMorpheme());
+    map.clear();
+    attr.reflectWith((clazz, key, value) -> map.put(key, value));
+    assertEquals("名詞-一般", map.get("partOfSpeech"));
+    assertTrue(map.containsKey("partOfSpeech (en)"));
+    assertNull(map.get("partOfSpeech (en)"));
+
+    attr.clear();
+    map.clear();
+    attr.reflectWith((clazz, key, value) -> map.put(key, value));
+    assertTrue(map.containsKey("partOfSpeech (en)"));
+    assertNull(map.get("partOfSpeech (en)"));
   }
 
   // ---- BasicFormAttributeImpl ----
