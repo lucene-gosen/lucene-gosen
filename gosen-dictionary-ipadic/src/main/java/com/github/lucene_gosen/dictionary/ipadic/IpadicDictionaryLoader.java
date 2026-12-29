@@ -30,14 +30,40 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.util.Objects;
 
 /** Sen binary loader for IPADIC and compatible NAIST-Chasen dictionaries. */
 public final class IpadicDictionaryLoader implements DictionaryLoader {
+  private static final String RESOURCES = "com/github/lucene_gosen/dictionary/ipadic/";
   private final String dictionaryDir;
+  /** Finds the dictionary resources if there is no dictionaryDir. */
+  private final ClassLoader classLoader;
 
-  /** Null or blank selects dictionary resources in this adapter's package. */
+  /** Null or blank selects dictionary resources in this adapter's package, read through
+   * the class loader of this class.
+   */
   public IpadicDictionaryLoader(String dictionaryDir) {
+    this(dictionaryDir, IpadicDictionaryLoader.class.getClassLoader());
+  }
+
+  private IpadicDictionaryLoader(String dictionaryDir, ClassLoader classLoader) {
     this.dictionaryDir = dictionaryDir;
+    this.classLoader = classLoader;
+  }
+
+  /** Read the compiled dictionary from the class path of this class.
+   * @return a loader for the dictionary resources
+   */
+  public static IpadicDictionaryLoader fromClasspath() {
+    return new IpadicDictionaryLoader(null);
+  }
+  /** Read the compiled dictionary visible to a class loader. The resources are the
+   * {@code .sen} files under {@code com/github/lucene_gosen/dictionary/ipadic/}.
+   * @param loader class loader that finds the compiled dictionary
+   * @return a loader for the dictionary resources
+   */
+  public static IpadicDictionaryLoader fromClasspath(ClassLoader loader) {
+    return new IpadicDictionaryLoader(null, Objects.requireNonNull(loader));
   }
 
   @Override
@@ -68,8 +94,8 @@ public final class IpadicDictionaryLoader implements DictionaryLoader {
     if (dictionaryDir != null && !dictionaryDir.isBlank()) {
       return new FileInputStream(new File(dictionaryDir, name));
     }
-    InputStream input = IpadicDictionaryLoader.class.getResourceAsStream(name);
-    if (input == null) throw new FileNotFoundException("Not found dictionary resource: " + name);
+    InputStream input = classLoader.getResourceAsStream(RESOURCES + name);
+    if (input == null) throw new FileNotFoundException("Not found dictionary resource: " + RESOURCES + name);
     return input;
   }
 

@@ -24,6 +24,7 @@ package com.github.lucene_gosen.dictionary.ipadic;
 import com.github.lucene_gosen.core.dictionary.Candidate;
 import com.github.lucene_gosen.core.dictionary.Dictionary;
 import com.github.lucene_gosen.core.dictionary.Morpheme;
+import com.github.lucene_gosen.core.dictionary.PartOfSpeech;
 
 import com.github.lucene_gosen.dictionary.ipadic.compiler.SenToken;
 import java.nio.ByteBuffer;
@@ -68,6 +69,8 @@ public class SenDictionary extends Dictionary {
   private final Candidate unknownToken;
 
   private final String[] posIndex;
+  /** English labels by the same index as posIndex; null elements have no label. */
+  private final String[] posEnglishLabels;
   private final String[] conjTypeIndex;
   private final String[] conjFormIndex;
 
@@ -91,7 +94,8 @@ public class SenDictionary extends Dictionary {
     ByteBuffer buffer = partOfSpeechInfoBuffer.duplicate().order(partOfSpeechInfoBuffer.order());
     buffer.position(partOfSpeechIndex);
     char[] temp = new char[512];
-    String partOfSpeech = posIndex[DictionaryUtil.readVInt(buffer)];
+    int pos = DictionaryUtil.readVInt(buffer);
+    String partOfSpeech = posIndex[pos];
     String conjugationalType = conjTypeIndex[DictionaryUtil.readVInt(buffer)];
     String conjugationalForm = conjFormIndex[DictionaryUtil.readVInt(buffer)];
     int length = DictionaryUtil.readVInt(buffer);
@@ -130,7 +134,7 @@ public class SenDictionary extends Dictionary {
       }
     }
     return new Morpheme(partOfSpeech, conjugationalType, conjugationalForm,
-        basicForm, readings, pronunciations, null);
+        basicForm, readings, pronunciations, null, "", "", "", "", "", posEnglishLabels[pos]);
   }
 
   /** Connection matrix cost plus the right candidate's dictionary cost. */
@@ -197,8 +201,13 @@ public class SenDictionary extends Dictionary {
 
     // indexes (unique POS values, etc)
     IpadicPartOfSpeechMapper mapper = new IpadicPartOfSpeechMapper();
-    this.posIndex = java.util.Arrays.stream(posIndex)
-        .map(value -> mapper.map(value).label()).toArray(String[]::new);
+    this.posIndex = new String[posIndex.length];
+    this.posEnglishLabels = new String[posIndex.length];
+    for (int i = 0; i < posIndex.length; i++) {
+      PartOfSpeech pos = mapper.map(posIndex[i]);
+      this.posIndex[i] = pos.label();
+      this.posEnglishLabels[i] = pos.englishLabel();
+    }
     this.conjTypeIndex = conjTypeIndex.clone();
     this.conjFormIndex = conjFormIndex.clone();
 

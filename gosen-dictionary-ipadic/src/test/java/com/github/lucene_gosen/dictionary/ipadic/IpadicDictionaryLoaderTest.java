@@ -1,15 +1,19 @@
 package com.github.lucene_gosen.dictionary.ipadic;
 
+import com.github.lucene_gosen.core.ReadingProcessor;
 import com.github.lucene_gosen.core.TextTokenizer;
 import com.github.lucene_gosen.core.dictionary.Dictionary;
+import com.github.lucene_gosen.core.dictionary.Token;
 import com.github.lucene_gosen.core.dictionary.spi.DictionaryLoader;
 import com.github.lucene_gosen.core.tokenizers.ja.JapaneseTokenizer;
 import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -22,7 +26,7 @@ public class IpadicDictionaryLoaderTest {
   public void missingClasspathDictionariesReportIoFailure() throws Exception {
     // The adapter's normal test classpath contains no compiled .sen resources.
     assertNull(IpadicDictionaryLoader.class.getResource("header.sen"));
-    for (String directory : new String[]{null, "   "}) {
+    for (String directory : new String[]{null, "", "   "}) {
       FileNotFoundException missing = assertThrows(FileNotFoundException.class,
           () -> new IpadicDictionaryLoader(directory).load());
       assertTrue(missing.getMessage().contains("header.sen"));
@@ -45,6 +49,9 @@ public class IpadicDictionaryLoaderTest {
     // A normal parent-first child of the test loader would not achieve this.
     URL[] urls = {
         IpadicDictionaryLoader.class.getProtectionDomain().getCodeSource().getLocation(),
+        // The POS resources of the module; Gradle has them in a separate directory here.
+        Path.of(IpadicDictionaryLoader.class.getResource("pos-translations.properties").toURI())
+            .resolve("../../../../../..").normalize().toUri().toURL(),
         Dictionary.class.getProtectionDomain().getCodeSource().getLocation(),
         Path.of(dictionaryPath).toUri().toURL()
     };
@@ -59,7 +66,7 @@ public class IpadicDictionaryLoaderTest {
       assertSame(isolated, loaderClass.getClassLoader());
       assertNotNull(loaderClass.getResource("header.sen"));
       Object previous = null;
-      for (String directory : new String[]{null, "   "}) {
+      for (String directory : new String[]{null, "", "   "}) {
         Object loader = loaderClass.getConstructor(String.class).newInstance(directory);
         Object dictionary = loaderClass.getMethod("load").invoke(loader);
         Object tokenizer = tokenizerClass.getConstructor(dictionaryClass, String.class, boolean.class)
@@ -72,13 +79,34 @@ public class IpadicDictionaryLoaderTest {
         if (previous != null) assertNotSame(previous, factoryTokenizer);
         previous = factoryTokenizer;
       }
-      // Both inputs must use the same normalized dictionary cache key.
+      // All inputs must use the same normalized dictionary cache key.
       var cacheField = factoryClass.getDeclaredField("dictionaries");
       cacheField.setAccessible(true);
       Map<?, ?> cache = (Map<?, ?>) cacheField.get(null);
       assertEquals(1, cache.size());
       assertTrue(cache.containsKey(""));
     }
+  }
+
+  /** The .sen files are visible only to a child of the loader that has this module. */
+  @Test
+  public void dictionaryInChildClassLoader() throws Exception {
+    String dictionaryPath = "dictionary/ipadic/compiled-dictionaries/";
+    String text = "東京都に行きました。";
+    URL[] urls = {Path.of(dictionaryPath).toUri().toURL()};
+    try (URLClassLoader child = new URLClassLoader(urls, IpadicDictionaryLoader.class.getClassLoader())) {
+      Dictionary dictionary = IpadicDictionaryLoader.fromClasspath(child).load();
+      List<Token> expected = SenFactory.getTextTokenizer(dictionaryPath
+          + "com/github/lucene_gosen/dictionary/ipadic", false).tokenize(text);
+      TextTokenizer tokenizer = new TextTokenizer(new JapaneseTokenizer(dictionary, "未知語", false));
+      List<Token> actual = tokenizer.tokenize(text);
+      assertEquals(expected, actual);
+      // Morpheme.equals ignores the English label, so check it separately.
+      assertEquals("noun-proper-place-misc", actual.get(0).getMorpheme().getPartOfSpeechEnglishLabel());
+      assertTokenization(expected, text, TextTokenizer.class, tokenizer);
+    }
+    assertThrows(FileNotFoundException.class, () -> IpadicDictionaryLoader.fromClasspath().load());
+    assertThrows(NullPointerException.class, () -> IpadicDictionaryLoader.fromClasspath(null));
   }
 
   private static void assertTokenization(List<?> expected, String text,
@@ -96,7 +124,8 @@ public class IpadicDictionaryLoaderTest {
       Object expectedMorpheme = expectedToken.getClass().getMethod("morpheme").invoke(expectedToken);
       Object actualMorpheme = actualToken.getClass().getMethod("morpheme").invoke(actualToken);
       for (String accessor : new String[]{"partOfSpeech", "conjugationalType", "conjugationalForm",
-          "basicForm", "readings", "pronunciations", "additionalInformation"}) {
+          "basicForm", "readings", "pronunciations", "additionalInformation",
+          "partOfSpeechEnglishLabel"}) {
         assertEquals(accessor, expectedMorpheme.getClass().getMethod(accessor).invoke(expectedMorpheme),
             actualMorpheme.getClass().getMethod(accessor).invoke(actualMorpheme));
       }
@@ -149,5 +178,45 @@ public class IpadicDictionaryLoaderTest {
       Files.deleteIfExists(directory.resolve("connectionCost.sen"));
       Files.delete(directory);
     }
+  }
+
+  @Test
+  public void sizesThatDoNotMatchTheHeaderAreRejected() throws Exception {
+    Path directory = Files.createTempDirectory("gosen-loader");
+    Path header = directory.resolve("header.sen");
+    Path costs = directory.resolve("connectionCost.sen");
+    try {
+      DictionaryLoader loader = new IpadicDictionaryLoader(directory.toString());
+      Files.write(costs, new byte[3]);
+      Files.write(header, ByteBuffer.allocate(4).putInt(-1).array());
+      assertEquals("Negative dictionary size for connectionCost.sen: -1",
+          assertThrows(IOException.class, loader::load).getMessage());
+      for (int size : new int[]{0, 2}) {
+        Files.write(header, ByteBuffer.allocate(4).putInt(size).array());
+        assertEquals("Dictionary exceeds header size: connectionCost.sen",
+            assertThrows(IOException.class, loader::load).getMessage());
+      }
+      // The exact size is accepted; the next header field is then missing.
+      Files.write(header, ByteBuffer.allocate(4).putInt(3).array());
+      assertThrows(EOFException.class, loader::load);
+    } finally {
+      Files.deleteIfExists(header);
+      Files.deleteIfExists(costs);
+      Files.delete(directory);
+    }
+  }
+
+  /** The other entry points give the same tokens as getTextTokenizer. */
+  @Test
+  @SuppressWarnings("deprecation")
+  public void factoryMethodsShareTheAnalysis() throws Exception {
+    String directory = "dictionary/ipadic/compiled-dictionaries/com/github/lucene_gosen/dictionary/ipadic";
+    String text = "東京都に行きました。";
+    List<Token> expected = SenFactory.getTextTokenizer(directory, false).tokenize(text);
+    assertFalse(expected.isEmpty());
+    assertEquals(expected, SenFactory.getStringTagger(directory, false).analyze(text));
+    ReadingProcessor processor = SenFactory.getReadingProcessor(directory, false);
+    processor.setText(text);
+    assertEquals(expected, processor.process().getTokens());
   }
 }

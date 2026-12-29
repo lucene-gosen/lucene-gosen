@@ -22,6 +22,7 @@ package com.github.lucene_gosen.core.tokenizers.ja;
 
 import com.github.lucene_gosen.core.dictionary.Dictionary;
 import com.github.lucene_gosen.core.dictionary.Candidate;
+import com.github.lucene_gosen.core.dictionary.PartOfSpeech;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -170,5 +171,18 @@ public class JapaneseTokenizer extends Tokenizer {
    */
   public JapaneseTokenizer(Dictionary dictionary, String unknownPartOfSpeechDescription, boolean tokenizeUnknownKatakana) {
     super(dictionary, unknownPartOfSpeechDescription, tokenizeUnknownKatakana);
+  }
+
+  /**
+   * Creates a JapaneseTokenizer whose unknown tokens also have the English label of the
+   * given part of speech
+   *
+   * @param dictionary The Dictionary in which to search for possible morphemes
+   * @param unknownPartOfSpeech The part of speech to use for unknown tokens, normally from the
+   *        mapper of the dictionary module. Its conjugation is not used. Not null.
+   * @param tokenizeUnknownKatakana Grouping unknown tokens to generate a token.
+   */
+  public JapaneseTokenizer(Dictionary dictionary, PartOfSpeech unknownPartOfSpeech, boolean tokenizeUnknownKatakana) {
+    super(dictionary, unknownPartOfSpeech, tokenizeUnknownKatakana);
   }
 }

@@ -52,7 +52,7 @@ public final class SenFactory {
         throw new UncheckedIOException(ex);
       }
     });
-    return new JapaneseTokenizer(dictionary, unknownPOS, katakana);
+    return new JapaneseTokenizer(dictionary, new IpadicPartOfSpeechMapper().map(unknownPOS), katakana);
   }
 
   /**

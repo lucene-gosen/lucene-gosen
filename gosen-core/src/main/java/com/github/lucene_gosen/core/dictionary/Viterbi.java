@@ -122,7 +122,8 @@ public class Viterbi {
     Morpheme unknown = unknownNode.morpheme();
     unknownNode = unknownNode.withMorpheme(new Morpheme(
         unknown.getPartOfSpeech(), unknown.getConjugationalType(), unknown.getConjugationalForm(), "*",
-        new String[] { constraint.text }, new String[0], unknown.getAdditionalInformation()));
+        new String[] { constraint.text }, new String[0], unknown.getAdditionalInformation())
+        .withPartOfSpeechEnglishLabel(unknown.getPartOfSpeechEnglishLabel()));
     return List.of(unknownNode);
   }
 

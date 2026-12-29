@@ -140,6 +140,26 @@ public class CompositeTokenFilterTest {
     compareTokens (testTokens, tokens);
   }
 
+  /** Rules have only POS codes, so a label is known only if a merged token has the code. */
+  @Test
+  public void mergedTokenKeepsEnglishLabelOfSameCode() throws IOException {
+    assertEquals("numeric", mergedLabel("数 数"));
+    assertEquals("numeric", mergedLabel("数 数 記号"));
+    assertEquals("symbol", mergedLabel("記号 数 記号"));
+    assertNull(mergedLabel("複合 数 記号"));
+  }
+
+  private static String mergedLabel(String rule) throws IOException {
+    List<Token> tokens = new ArrayList<>();
+    for (String[] pos : new String[][] {{"数", "numeric"}, {"数", "numeric"}, {"記号", "symbol"}}) {
+      tokens.add(new Token("a", 0, tokens.size(), 1,
+          new Morpheme(pos[0], "*", "*", "*", List.of(), List.of(), null).withPartOfSpeechEnglishLabel(pos[1])));
+    }
+    CompositeTokenFilter filter = new CompositeTokenFilter();
+    filter.readRules(new BufferedReader(new StringReader(rule)));
+    return filter.postProcess(tokens).get(0).getMorpheme().getPartOfSpeechEnglishLabel();
+  }
+
   @Test
   public void mergePreservesLegacyBasicFormExpansionWithoutMutatingInputs() throws IOException {
     Token first = new Token("a", 7, 3, 1,

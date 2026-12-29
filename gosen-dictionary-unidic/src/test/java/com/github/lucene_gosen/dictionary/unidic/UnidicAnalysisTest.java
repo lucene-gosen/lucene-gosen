@@ -246,6 +246,8 @@ public class UnidicAnalysisTest {
     assertEquals("動詞-一般", verb.label());
     assertEquals(new PartOfSpeech(List.of("名詞", "固有名詞", "人名", "姓")), mapper.map("名詞,固有名詞,人名,姓"));
     assertEquals("助動詞", mapper.map("助動詞,*,*,*,助動詞-タ,終止形-一般").label());
+    // UniDic has no English labels, not even for a label that IPADIC also has.
+    assertNull(mapper.map("助動詞,*,*,*,助動詞-タ,終止形-一般").englishLabel());
     for (String columns : List.of("", "名詞", "名詞,固有名詞,人名", "名詞,固有名詞,人名,姓,*", "名詞,固有名詞,人名,姓,*,*,*"))
       assertThrows(columns, IllegalArgumentException.class, () -> mapper.map(columns));
     // No level has a value.
