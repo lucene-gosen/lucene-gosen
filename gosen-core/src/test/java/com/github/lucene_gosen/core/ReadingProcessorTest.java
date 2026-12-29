@@ -19,9 +19,13 @@
 
 package com.github.lucene_gosen.core;
 
+import java.util.BitSet;
 import java.util.List;
+import java.util.Map;
+import java.util.SortedMap;
 
 import com.github.lucene_gosen.core.dictionary.Reading;
+import com.github.lucene_gosen.core.dictionary.Token;
 
 import static org.junit.Assert.*;
 import org.junit.Test;
@@ -304,5 +308,84 @@ public class ReadingProcessorTest {
     List<Reading> readings = processor.getDisplayReadings();
     
     compareReadings (expectedReadings, readings);
+  }
+  // -----------------------------------------------------------------------
+  // ReadingResult API (process())
+  // -----------------------------------------------------------------------
+
+  @Test
+  public void testProcessReturnsNonNullResult() {
+    ReadingProcessor processor = getReadingProcessor();
+    processor.setText("東京");
+    ReadingProcessor.ReadingResult result = processor.process();
+    assertNotNull(result);
+    assertEquals("東京", result.getTokens().get(0).getSurface());
+  }
+
+  @Test
+  public void testProcessGetTokensNotEmpty() {
+    ReadingProcessor processor = getReadingProcessor();
+    processor.setText("東京");
+    ReadingProcessor.ReadingResult result = processor.process();
+    List<Token> tokens = result.getTokens();
+    assertEquals(1, tokens.size());
+    Token token = tokens.get(0);
+    assertEquals("東京", token.getSurface());
+    assertEquals(0, token.getStart());
+    assertEquals(2, token.getLength());
+    assertEquals(List.of("トウキョウ"), token.getMorpheme().readings());
+  }
+
+  @Test
+  public void testProcessGetBaseReadings() {
+    ReadingProcessor processor = getReadingProcessor();
+    processor.setText("東京");
+    ReadingProcessor.ReadingResult result = processor.process();
+    SortedMap<Integer, Reading> base = result.getBaseReadings();
+    assertEquals(Map.of(0, new Reading(0, 2, "とうきょう")), base);
+  }
+
+  @Test
+  public void testProcessGetDisplayReadings() {
+    ReadingProcessor processor = getReadingProcessor();
+    processor.setText("東京");
+    ReadingProcessor.ReadingResult result = processor.process();
+    SortedMap<Integer, Reading> display = result.getDisplayReadings();
+    assertEquals(Map.of(0, new Reading(0, 2, "とうきょう")), display);
+  }
+
+  @Test
+  public void testProcessGetVisibleTokens() {
+    ReadingProcessor processor = getReadingProcessor();
+    processor.setText("東京");
+    ReadingProcessor.ReadingResult result = processor.process();
+    BitSet visible = result.getVisibleTokens();
+    BitSet expected = new BitSet();
+    expected.set(0);
+    assertEquals(expected, visible);
+  }
+
+  @Test
+  public void testProcessGetPossibleTokens() {
+    ReadingProcessor processor = getReadingProcessor();
+    processor.setText("東京");
+    ReadingProcessor.ReadingResult result = processor.process();
+    List<Token> possible = result.getPossibleTokens(0);
+    assertFalse("should find candidates at position 0", possible.isEmpty());
+    assertTrue("東京 must be a candidate", possible.stream().anyMatch(token ->
+        token.getSurface().equals("東京") && token.getStart() == 0 && token.getLength() == 2
+            && token.getMorpheme().readings().equals(List.of("トウキョウ"))));
+    for (Token token : possible) {
+      assertEquals("all candidates start at the requested position", 0, token.getStart());
+    }
+  }
+
+  @Test
+  public void testProcessKanaInputHasNoDisplayReadings() {
+    ReadingProcessor processor = getReadingProcessor();
+    processor.setText("とうきょう");
+    ReadingProcessor.ReadingResult result = processor.process();
+    // Pure kana: no kanji → display readings should be empty
+    assertTrue(result.getDisplayReadings().isEmpty());
   }
 }
