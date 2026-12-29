@@ -90,14 +90,9 @@ public class IOUtilsTest {
 
   @Test
   public void testCloseErrorPropagated() {
-    try {
-      IOUtils.close(() -> { throw new Error("fatal"); });
-      fail("Expected Error");
-    } catch (Error e) {
-      assertEquals("fatal", e.getMessage());
-    } catch (IOException e) {
-      fail("should not be IOException");
-    }
+    Error e = assertThrows(Error.class,
+        () -> IOUtils.close(() -> { throw new Error("fatal"); }));
+    assertEquals("fatal", e.getMessage());
   }
 
   @Test
@@ -158,6 +153,8 @@ public class IOUtilsTest {
       fail("Expected IOException");
     } catch (IOException e) {
       assertEquals("first", e.getMessage());
+      assertEquals(1, e.getSuppressed().length);
+      assertEquals("second", e.getSuppressed()[0].getMessage());
     }
   }
 
@@ -173,6 +170,8 @@ public class IOUtilsTest {
       fail("Expected IOException");
     } catch (IOException e) {
       assertEquals("e1", e.getMessage());
+      assertEquals(1, e.getSuppressed().length);
+      assertEquals("e2", e.getSuppressed()[0].getMessage());
     }
   }
 }

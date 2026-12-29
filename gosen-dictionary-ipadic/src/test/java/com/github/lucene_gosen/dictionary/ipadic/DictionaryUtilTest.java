@@ -34,66 +34,6 @@ import static org.junit.Assert.*;
 public class DictionaryUtilTest {
 
   // -----------------------------------------------------------------------
-  // Helpers
-  // -----------------------------------------------------------------------
-
-  private int vIntRoundTrip(int value) throws IOException {
-    ByteArrayOutputStream baos = new ByteArrayOutputStream();
-    DictionaryUtil.writeVInt(new DataOutputStream(baos), value);
-    return DictionaryUtil.readVInt(ByteBuffer.wrap(baos.toByteArray()));
-  }
-
-  private int vIntEncodedLength(int value) throws IOException {
-    ByteArrayOutputStream baos = new ByteArrayOutputStream();
-    DictionaryUtil.writeVInt(new DataOutputStream(baos), value);
-    return baos.size();
-  }
-
-  // -----------------------------------------------------------------------
-  // readVInt / writeVInt
-  // -----------------------------------------------------------------------
-
-  @Test
-  public void testVIntOneByte() throws IOException {
-    assertEquals(0, vIntRoundTrip(0));
-    assertEquals(1, vIntRoundTrip(1));
-    assertEquals(127, vIntRoundTrip(127));
-    assertEquals(1, vIntEncodedLength(127));
-  }
-
-  @Test
-  public void testVIntTwoBytes() throws IOException {
-    assertEquals(128, vIntRoundTrip(128));
-    assertEquals(16383, vIntRoundTrip(16383));
-    assertEquals(2, vIntEncodedLength(128));
-    assertEquals(2, vIntEncodedLength(16383));
-  }
-
-  @Test
-  public void testVIntThreeBytes() throws IOException {
-    assertEquals(16384, vIntRoundTrip(16384));
-    assertEquals(2097151, vIntRoundTrip(2097151));
-    assertEquals(3, vIntEncodedLength(16384));
-    assertEquals(3, vIntEncodedLength(2097151));
-  }
-
-  @Test
-  public void testVIntFourBytes() throws IOException {
-    assertEquals(2097152, vIntRoundTrip(2097152));
-    assertEquals(268435455, vIntRoundTrip(268435455));
-    assertEquals(4, vIntEncodedLength(2097152));
-    assertEquals(4, vIntEncodedLength(268435455));
-  }
-
-  @Test
-  public void testVIntFiveBytes() throws IOException {
-    assertEquals(268435456, vIntRoundTrip(268435456));
-    assertEquals(Integer.MAX_VALUE, vIntRoundTrip(Integer.MAX_VALUE));
-    assertEquals(5, vIntEncodedLength(268435456));
-    assertEquals(5, vIntEncodedLength(Integer.MAX_VALUE));
-  }
-
-  // -----------------------------------------------------------------------
   // writeKatakana / readKatakana
   // -----------------------------------------------------------------------
 
@@ -131,6 +71,7 @@ public class DictionaryUtilTest {
   // readString
   // -----------------------------------------------------------------------
 
+  // No off > 0 test: len acts as an end offset, and production callers use off = 0 only.
   @Test
   public void testReadStringRoundTrip() throws IOException {
     String s = "テスト文字列";
@@ -145,10 +86,10 @@ public class DictionaryUtilTest {
     assertEquals(s, new String(result));
   }
 
-  /** The smallest and largest value of each encoded length. */
+  /** The smallest and largest value of each encoded length, plus the single-byte value 1. */
   @Test
   public void variableLengthIntegersAtLengthBoundaries() throws Exception {
-    int[][] ranges = {{0, 0x7F}, {0x80, 0x3FFF}, {0x4000, 0x1FFFFF}, {0x200000, 0xFFFFFFF},
+    int[][] ranges = {{0, 1, 0x7F}, {0x80, 0x3FFF}, {0x4000, 0x1FFFFF}, {0x200000, 0xFFFFFFF},
         {0x10000000, Integer.MAX_VALUE}};
     for (int i = 0; i < ranges.length; i++) {
       for (int value : ranges[i]) {
