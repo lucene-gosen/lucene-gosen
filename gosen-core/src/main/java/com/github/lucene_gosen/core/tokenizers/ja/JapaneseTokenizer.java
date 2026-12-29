@@ -179,7 +179,7 @@ public class JapaneseTokenizer extends Tokenizer {
    *
    * @param dictionary The Dictionary in which to search for possible morphemes
    * @param unknownPartOfSpeech The part of speech to use for unknown tokens, normally from the
-   *        mapper of the dictionary module. Its conjugation is not used.
+   *        mapper of the dictionary module. Its conjugation is not used. Not null.
    * @param tokenizeUnknownKatakana Grouping unknown tokens to generate a token.
    */
   public JapaneseTokenizer(Dictionary dictionary, PartOfSpeech unknownPartOfSpeech, boolean tokenizeUnknownKatakana) {

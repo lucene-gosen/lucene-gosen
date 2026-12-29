@@ -22,6 +22,7 @@
 package com.github.lucene_gosen.core.dictionary;
 
 import java.io.IOException;
+import java.util.Objects;
 
 /**
  * A String Tokenizer
@@ -97,13 +98,14 @@ public abstract class Tokenizer {
    * Constructs a new {@link Tokenizer} whose unknown tokens also have an English label
    *
    * @param dictionary The {@link Dictionary} to search within
-   * @param unknownPartOfSpeech The part of speech to use for unknown tokens. Only
+   * @param unknownPartOfSpeech The part of speech to use for unknown tokens, not null. Only
    *        {@link PartOfSpeech#label()} and {@link PartOfSpeech#englishLabel()} are used;
    *        the conjugation of unknown tokens is null, as in the other constructor.
    * @param tokenizeUnknownKatakana Grouping unknown tokens as one token
    */
   public Tokenizer(Dictionary dictionary, PartOfSpeech unknownPartOfSpeech, boolean tokenizeUnknownKatakana) {
-    this(dictionary, unknownPartOfSpeech.label(), unknownPartOfSpeech.englishLabel(), tokenizeUnknownKatakana);
+    this(dictionary, Objects.requireNonNull(unknownPartOfSpeech, "unknownPartOfSpeech").label(),
+        unknownPartOfSpeech.englishLabel(), tokenizeUnknownKatakana);
   }
 
   private Tokenizer(Dictionary dictionary, String unknownPartOfSpeechDescription, String unknownEnglishLabel,

@@ -16,6 +16,10 @@ differences are in the English POS label that `reflectWith` shows, listed below.
   Unlike the old method, `map` does not accept null. The conjugation and romanization methods of
   `ToStringUtil` remain.
 
+  `gosen-lucene` depends on `gosen-dictionary-ipadic` through `implementation`, not `api`. Code
+  that compiled against `gosen-lucene` alone must therefore add its own dependency on
+  `gosen-dictionary-ipadic` to use `IpadicPartOfSpeechMapper`.
+
 ## Changed
 
 - `core.dictionary.PartOfSpeech` has a fourth component, `englishLabel` (`String`), **null if there
@@ -67,14 +71,28 @@ unidic-cwj-202512 this affected 14 of 54 tags: `副詞`, `助動詞`, `接続詞
 ## Dictionary in a child class loader
 
 `gosen-lucene` works without the IPADIC module in its own class loader if the application opens the
-dictionary and uses a constructor with a core `Tokenizer`:
+dictionary and uses a constructor with a core `Tokenizer`.
+
+The code below refers to `IpadicDictionaryLoader`, `IpadicPartOfSpeechMapper` and `SenFactory`
+directly, so it must itself run in a class loader where the IPADIC module is visible: the child or
+one below it. It cannot run in the parent, whichever class loader it passes to `fromClasspath`.
 
 ```java
-Dictionary dictionary = IpadicDictionaryLoader.fromClasspath(classLoader).load();
+Dictionary dictionary = IpadicDictionaryLoader.fromClasspath().load();
 Tokenizer tokenizer = new JapaneseTokenizer(dictionary,
     new IpadicPartOfSpeechMapper().map(SenFactory.unknownPOS), false);
 new GosenAnalyzer(stopwords, stoptags, stemExclusionSet, tokenizer);
 ```
+
+How to open the dictionary depends on where the `.sen` files are:
+
+| `.sen` files | Call |
+| --- | --- |
+| Visible to the class loader of the IPADIC module, for example both in the same child | `fromClasspath()` |
+| Only in yet another class loader, as a JAR with just the dictionary data | `fromClasspath(classLoader)`, with that class loader |
+
+The argument only selects where the `.sen` files are read from. It does not make the classes of the
+IPADIC module visible to the caller.
 
 The constructors with a `dictionaryDir`, the no-argument constructor of `GosenAnalyzer`, and
 `GosenTokenizerFactory` use `SenFactory`, so they still need the IPADIC module to be visible from

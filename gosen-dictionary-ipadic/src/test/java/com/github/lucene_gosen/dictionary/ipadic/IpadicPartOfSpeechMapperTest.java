@@ -2,13 +2,20 @@ package com.github.lucene_gosen.dictionary.ipadic;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import com.github.lucene_gosen.core.dictionary.PartOfSpeech;
 import com.github.lucene_gosen.core.dictionary.Reading;
 import com.github.lucene_gosen.core.dictionary.Sentence;
 import com.github.lucene_gosen.core.dictionary.Token;
+import java.io.FileNotFoundException;
+import java.io.UncheckedIOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.Test;
 
 public class IpadicPartOfSpeechMapperTest {
@@ -26,6 +33,47 @@ public class IpadicPartOfSpeechMapperTest {
   @Test
   public void unidicCounterpartHasNoEnglishLabel() {
     assertNull(new IpadicPartOfSpeechMapper().mapToUnidic("名詞-サ変接続").orElseThrow().englishLabel());
+  }
+
+  @Test
+  public void nullIsRejected() {
+    assertThrows(NullPointerException.class, () -> new IpadicPartOfSpeechMapper().map(null));
+  }
+
+  /** Empty levels are kept, so that label() always gives the source back. */
+  @Test
+  public void emptyLevelsAreKept() {
+    PartOfSpeech empty = new IpadicPartOfSpeechMapper().map("");
+    assertEquals(List.of(""), empty.levels());
+    assertEquals("", empty.label());
+    assertNull(empty.englishLabel());
+    PartOfSpeech trailing = new IpadicPartOfSpeechMapper().map("名詞-");
+    assertEquals(List.of("名詞", ""), trailing.levels());
+    assertEquals("名詞-", trailing.label());
+    assertNull(trailing.englishLabel());
+  }
+
+  /** The same check as in gosen-lucene, for the resources of this module only. */
+  @Test
+  public void missingResourcesAreNamed() throws Exception {
+    Map<String, String> owners = Map.of("$UnidicTable", "unidic-pos.tsv",
+        "$EnglishLabels", "pos-translations.properties");
+    URL[] urls = {PartOfSpeech.class.getProtectionDomain().getCodeSource().getLocation(),
+        IpadicPartOfSpeechMapper.class.getProtectionDomain().getCodeSource().getLocation()};
+    try (URLClassLoader loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader()) {
+      @Override
+      public URL getResource(String name) {
+        return owners.values().stream().anyMatch(name::endsWith) ? null : super.getResource(name);
+      }
+    }) {
+      for (Map.Entry<String, String> owner : owners.entrySet()) {
+        Throwable cause = assertThrows(ExceptionInInitializerError.class,
+            () -> Class.forName(IpadicPartOfSpeechMapper.class.getName() + owner.getKey(), true, loader)).getCause();
+        assertTrue(String.valueOf(cause), cause instanceof UncheckedIOException);
+        assertTrue(String.valueOf(cause.getCause()), cause.getCause() instanceof FileNotFoundException);
+        assertTrue(cause.getCause().getMessage(), cause.getCause().getMessage().contains(owner.getValue()));
+      }
+    }
   }
 
   /** Unknown words do not come from the dictionary, but have the label too. */
